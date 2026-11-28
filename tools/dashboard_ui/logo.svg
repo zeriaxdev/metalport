@@ -1,2 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 52" width="64" height="52"><!-- placeholder: replace this file with your own logo (any SVG, any viewBox ~ 44x36 shape) -->
-<path d="M4 48V6h10l18 24L50 6h10v42H50V24L36 44h-8L14 24v24z" fill="#26385F"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 52" width="64" height="52"><!-- placeholder emblem: replace this file with your own logo (any SVG; it is shown at 44x36 px) -->
+<defs>
+<linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdfeff"/><stop offset=".48" stop-color="#c4cddd"/><stop offset=".52" stop-color="#8f9cb9"/><stop offset="1" stop-color="#d9e0ec"/></linearGradient>
+<linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fb2ee"/><stop offset=".5" stop-color="#507DC6"/><stop offset="1" stop-color="#26385F"/></linearGradient>
+</defs>
+<path d="M3 49V4h11l18 24L50 4h11v45H50V23L36 43h-8L14 23v26z" fill="#26385F" opacity=".35" transform="translate(0 1.5)"/>
+<path d="M3 49V4h11l18 24L50 4h11v45H50V23L36 43h-8L14 23v26z" fill="url(#m)" stroke="#26385F" stroke-width="2" stroke-linejoin="round"/>
+<path d="M10 40V13l22 30 22-30v27" fill="none" stroke="url(#b)" stroke-width="5" stroke-linejoin="round"/>
+<path d="M5 6h8M51 6h8" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".9"/>
+</svg>
