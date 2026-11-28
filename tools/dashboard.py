@@ -126,11 +126,16 @@ def start_job(label, argv, after=None):
     return True
 
 
-def versions(pkg):
+COMMUNITY = {'lc': 'lethal-company', 'repo': 'repo'}
+
+
+def versions(pkg, game):
+    # ponytail: the JSON API only returns the latest version, so read the package's /versions/ page; it breaks if Thunderstore changes that page.
     namespace, _, name = pkg.partition('-')
-    request = urllib.request.Request(f'https://thunderstore.io/api/experimental/package/{namespace}/{name}/', headers={'User-Agent': 'metalport-dashboard'})
-    with urllib.request.urlopen(request, timeout=20) as r: data = json.load(r)
-    return [v['version_number'] for v in data.get('versions', [])][:25]
+    request = urllib.request.Request(f'https://thunderstore.io/c/{COMMUNITY.get(game, "lethal-company")}/p/{namespace}/{name}/versions/', headers={'User-Agent': 'Mozilla/5.0 metalport-dashboard'})
+    with urllib.request.urlopen(request, timeout=20) as r: html = r.read().decode(errors='replace')
+    found = {v for v in re.findall(r'/v/(\d+\.\d+\.\d+(?:\.\d+)?)/', html)}
+    return sorted(found, key=lambda s: [int(x) for x in s.split('.')], reverse=True)[:25]
 
 
 def backups():
@@ -221,7 +226,7 @@ async function runCheck(){const o=document.getElementById('co');o.style.display=
 async function backups(){const d=await api('/api/backups');document.getElementById('body').innerHTML=d.backups.map(b=>`<div class=row><span class=n>${esc(b.name)}</span><span class=dim>${ago(b.mtime)}</span></div>`).join('')||'<div class=empty>No backups yet</div>'}
 async function doMod(action,pkg,version){const r=await post('/api/mod',{game:S.game,profile:S.profile,action,pkg,version});if(r.error){alert(r.error);await loadMods();return}pollJob()}
 async function versions(pkg){const m=document.getElementById('modal'),b=document.getElementById('mbox');m.style.display='flex';b.innerHTML='<div class=dim>Loading versions…</div>';
- const r=await api('/api/versions?pkg='+encodeURIComponent(pkg));if(r.error){b.innerHTML=`<div class=warn>${esc(r.error)}</div>`;return}
+ const r=await api('/api/versions?game='+S.game+'&pkg='+encodeURIComponent(pkg));if(r.error){b.innerHTML=`<div class=warn>${esc(r.error)}</div>`;return}
  const cur=S.mods.find(x=>x.id==pkg).version;b.innerHTML=`<b>${esc(pkg)}</b><div class=dim>installed ${esc(cur)}</div><select id=vs>${r.versions.map(v=>`<option ${v==cur?'selected':''}>${v}</option>`).join('')}</select><button class=go onclick="document.getElementById('modal').style.display='none';doMod('update','${pkg}',document.getElementById('vs').value)">Install this version</button>`}
 async function checkUpdates(){const r=await post('/api/outdated',{game:S.game,profile:S.profile});if(r.error)alert(r.error);else pollJob()}
 async function launch(){const r=await post('/api/launch',{game:S.game,profile:S.profile});if(r.error)alert(r.error);else pollJob()}
@@ -258,7 +263,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(job)
         if url.path == '/api/versions':
             if not NAME.match(q.get('pkg', '')) or '-' not in q['pkg']: return self.send({'error': 'not a Thunderstore package'})
-            try: return self.send({'versions': versions(q['pkg'])})
+            try: return self.send({'versions': versions(q['pkg'], q.get('game', ''))})
             except Exception as error: return self.send({'error': f'Could not load versions ({error}). Thunderstore may be rate limiting; try again in a minute.'})
         if url.path == '/api/icon':
             base = profile_dir(q.get('game', ''), q.get('profile', ''))
