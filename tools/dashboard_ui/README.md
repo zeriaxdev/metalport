@@ -3,16 +3,15 @@
 `index.html`, `style.css`, `app.js`, served by `tools/dashboard.py`. No build step: edit and reload.
 
 ## Logo
-Replace `logo.svg` with anything. It is shown at about 46x43 px in the header and is the browser-tab icon. The bundled emblem is a layered SVG you can open in Inkscape, Figma or Affinity Designer and keep editing. Layers, bottom to top, which is also the recipe for this kind of 2008 icon:
+Replace `logo.svg` with anything. It is shown at 46x46 px in the header and is the browser-tab icon. The bundled emblem is a layered SVG you can open in Inkscape, Figma or Affinity Designer. Its groups, bottom to top, are also the recipe for this kind of 2008 icon:
 
-1. **shadow**: a blurred dark ellipse under the shape.
-2. **extrusion**: the same shape copied down and right, filled dark grey; it makes the thick side.
-3. **recess**: a dark outline around the hollow, with a light 3 px edge below it.
-4. **glass**: the hollow filled with a blue gradient (light on top), a glow at the bottom and a white gloss shape on the upper half.
-5. **face**: the shape filled with a silver gradient that alternates light and dark bands.
-6. **bevel**: the shape's outline in white, shifted down-right and blurred, plus one in dark shifted up-left, both clipped to the shape.
-7. **brushed**: horizontal noise (`feTurbulence` stretched along x) clipped to the shape at about 50 % opacity.
-8. **outline**: a 3 px dark grey stroke.
+1. **shadow**: blurred dark ellipses under the shape.
+2. **metal-body**: the shape copied down three times with a dark gradient; it makes the thick side.
+3. **recess**: a light 5 px lip along the lower edge of the hole, then a dark rim.
+4. **glass**: the blue fill, a pale reflection on the upper half, a cyan glow at the bottom and thin rim lights.
+5. **metal-face**: a silver gradient with light and dark bands, horizontal grain noise, a sheen, crisp bevels (light on top edges, dark on bottom edges) and a thin dark outline.
+
+The grain uses `mix-blend-mode` and an SVG turbulence filter, so it shows in browsers but may not in Figma or Illustrator; there, add `brushed-metal.png`-style noise by hand.
 
 ## Icons
 Drop files into `icons/`. The bundled set is [Crystal Clear](https://www.softicons.com/system-icons/crystal-clear-icons-by-everaldo-coelho) by Everaldo Coelho (LGPL; unmodified 16 px PNGs, listed in `THIRD-PARTY-NOTICES.md`). The file name is the icon name; `.svg`, `.png` or `.gif`. Nothing is drawn for a name that has no file (star, plus, check and gear fall back to a text mark). Use 16 px images.

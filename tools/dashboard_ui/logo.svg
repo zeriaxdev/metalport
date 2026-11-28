@@ -1,35 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 42 512 480" width="512" height="480">
-<!-- Metalport emblem. Layers, bottom to top: shadow, extrusion (the thick side), recess, glass (blue), face (steel), bevel, brushed. Edit freely; the dashboard shows it at about 42 px. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+<!-- Metalport emblem v2: your metalport-aqua.svg, same shape and palette, with more defined depth, crisp bevels, a visible brushed grain,
+     a cut-in rim around the blue glass, a sharper reflection and a ground shadow. Layers (bottom to top): shadow, metal-body (thick side),
+     recess (lip + dark rim), blue glass, metal-face (gradient, grain, sheen, bevel, outline). -->
 <defs>
- <!-- the M, drawn once and reused by every layer -->
- <path id="M" d="M52 440V96Q52 80 68 80H150Q164 80 172 92L256 214 340 92Q348 80 362 80H444Q460 80 460 96V440Q460 456 444 456H376Q360 456 360 440V268L292 362Q286 370 276 370H236Q226 370 220 362L152 268V440Q152 456 136 456H68Q52 456 52 440Z"/>
- <!-- the hollow under the V, where the blue shows -->
- <path id="H" d="M152 268L220 362Q226 370 236 370H276Q286 370 292 362L360 268V444Q256 372 152 444Z"/>
- <clipPath id="cM"><use href="#M"/></clipPath>
- <clipPath id="cH"><use href="#H"/></clipPath>
- <linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbfbfc"/><stop offset=".3" stop-color="#cfd2d8"/><stop offset=".5" stop-color="#eceef1"/><stop offset=".78" stop-color="#a7adb7"/><stop offset="1" stop-color="#d4d8de"/></linearGradient>
- <linearGradient id="side" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d8491"/><stop offset=".5" stop-color="#3b414d"/><stop offset="1" stop-color="#1a1d26"/></linearGradient>
- <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5d9af6"/><stop offset=".45" stop-color="#2358c4"/><stop offset="1" stop-color="#0b2c86"/></linearGradient>
- <radialGradient id="glow" cx=".5" cy="1" r=".6"><stop offset="0" stop-color="#8cc8ff"/><stop offset="1" stop-color="#8cc8ff" stop-opacity="0"/></radialGradient>
- <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
- <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter>
- <filter id="blur14" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
- <filter id="brush" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.004 0.85" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 .13  0 0 0 0 .15  0 0 0 0 .2  1.5 0 0 0 -.6"/></filter>
+<path id="metal" d="M110 85 H151 Q165 85 177 96 L244 158 Q256 169 268 158 L335 96 Q347 85 361 85 H402 C437 85 466 114 466 149 V371 C466 403 442 427 410 427 H378 Q352 427 344 401 L340 389 Q386 400 386 369 V190 Q386 163 365 181 L273 261 Q256 276 239 261 L147 181 Q126 163 126 190 V369 Q126 400 172 389 L168 401 Q160 427 134 427 H102 C70 427 46 403 46 371 V149 C46 114 75 85 110 85 Z"/>
+<path id="insert" d="M126 190 Q126 163 147 181 L239 261 Q256 276 273 261 L365 181 Q386 163 386 190 V369 Q386 400 340 389 L301 347 Q289 334 274 334 H238 Q223 334 211 347 L172 389 Q126 400 126 369 Z"/>
+<clipPath id="metalClip"><use xlink:href="#metal"/></clipPath>
+<clipPath id="blueClip"><use xlink:href="#insert"/></clipPath>
+<!-- face: brighter top, a clear light/dark banding like polished steel -->
+<linearGradient id="silver" x1="0" y1="0" x2="0.12" y2="1"><stop stop-color="#ffffff"/><stop offset=".16" stop-color="#eceff3"/><stop offset=".40" stop-color="#d2d7de"/><stop offset=".52" stop-color="#b9c0c9"/><stop offset=".74" stop-color="#8e96a0"/><stop offset=".92" stop-color="#6f7882"/><stop offset="1" stop-color="#a9afb7"/></linearGradient>
+<!-- the thick side: lit at the top edge, near black at the bottom -->
+<linearGradient id="depth" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#98a1ac"/><stop offset=".3" stop-color="#4f5762"/><stop offset=".7" stop-color="#232930"/><stop offset="1" stop-color="#0d1014"/></linearGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8a94a0"/><stop offset=".08" stop-color="#f4f7fa"/><stop offset=".42" stop-color="#7d8894"/><stop offset=".78" stop-color="#3e4650"/><stop offset="1" stop-color="#171b21"/></linearGradient>
+<linearGradient id="glint" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".3" stop-color="#fafcfe"/><stop offset=".62" stop-color="#b3bac3"/><stop offset="1" stop-color="#dde1e5"/></linearGradient>
+<linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#0f1319" stop-opacity="0"/><stop offset="1" stop-color="#0f1319" stop-opacity=".38"/></linearGradient>
+<radialGradient id="blue" gradientUnits="userSpaceOnUse" cx="256" cy="333" r="181" gradientTransform="translate(0 26) scale(1 .92)"><stop stop-color="#2a9cff"/><stop offset=".27" stop-color="#1268e6"/><stop offset=".62" stop-color="#0b3fa6"/><stop offset="1" stop-color="#020f2c"/></radialGradient>
+<radialGradient id="cyan" gradientUnits="userSpaceOnUse" cx="256" cy="337" r="94" gradientTransform="translate(0 234) scale(1 .305)"><stop stop-color="#e4ffff" stop-opacity="1"/><stop offset=".15" stop-color="#6fe6ff" stop-opacity=".9"/><stop offset=".5" stop-color="#19b7ff" stop-opacity=".36"/><stop offset="1" stop-color="#19b7ff" stop-opacity="0"/></radialGradient>
+<linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d6ecff" stop-opacity=".85"/><stop offset=".6" stop-color="#7fbfff" stop-opacity=".3"/><stop offset="1" stop-color="#6cafff" stop-opacity="0"/></linearGradient>
+<filter id="blur1" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1"/></filter>
+<filter id="blur2" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="2"/></filter>
+<filter id="blur4" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="4"/></filter>
+<filter id="blur9" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="9"/></filter>
+<!-- brushed steel: fine horizontal streaks -->
+<filter id="grain" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".006 .95" numOctaves="2" seed="12"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="1.8" intercept="-.4"/><feFuncG type="linear" slope="1.8" intercept="-.4"/><feFuncB type="linear" slope="1.8" intercept="-.4"/></feComponentTransfer></filter>
 </defs>
-<g transform="translate(256 256) skewX(-10) translate(-256 -256)">
- <g id="shadow"><ellipse cx="270" cy="486" rx="210" ry="16" fill="#1b2b4a" opacity=".38" filter="url(#blur14)"/></g>
- <g id="extrusion"><use href="#M" transform="translate(16 16)" fill="url(#side)" stroke="url(#side)" stroke-width="6" stroke-linejoin="round"/>
-  <use href="#M" transform="translate(8 8)" fill="#2b303b" stroke="#2b303b" stroke-width="6" stroke-linejoin="round"/></g>
- <g id="recess"><use href="#H" fill="#232834" stroke="#232834" stroke-width="22" stroke-linejoin="round"/>
-  <use href="#H" fill="none" stroke="#9aa1ad" stroke-width="3" stroke-linejoin="round" transform="translate(0 3)" opacity=".6"/></g>
- <g id="glass" clip-path="url(#cH)"><use href="#H" fill="url(#glass)"/><rect x="140" y="380" width="240" height="80" fill="url(#glow)"/>
-  <path d="M170 276L224 350H288L344 276Q256 330 170 276Z" fill="url(#gloss)" opacity=".7"/>
-  <use href="#H" fill="none" stroke="#06205f" stroke-width="10" opacity=".7"/></g>
- <g id="face"><use href="#M" fill="url(#face)"/></g>
- <g id="bevel" clip-path="url(#cM)">
-  <use href="#M" fill="none" stroke="#fff" stroke-width="12" opacity=".85" transform="translate(5 5)" filter="url(#soft)"/>
-  <use href="#M" fill="none" stroke="#2a303c" stroke-width="12" opacity=".4" transform="translate(-5 -5)" filter="url(#soft)"/></g>
- <g id="brushed" clip-path="url(#cM)" opacity=".55"><rect x="40" y="70" width="440" height="400" filter="url(#brush)"/></g>
- <use id="outline" href="#M" fill="none" stroke="#4d5360" stroke-width="3" stroke-linejoin="round"/>
+
+<!-- shadow on the ground -->
+<g id="shadow"><ellipse cx="256" cy="452" rx="212" ry="15" fill="#0a1830" opacity=".42" filter="url(#blur9)"/><ellipse cx="256" cy="448" rx="170" ry="7" fill="#050c1c" opacity=".35" filter="url(#blur4)"/></g>
+
+<!-- thick side: three stacked copies read as a rounded edge -->
+<g id="metal-body" stroke-linejoin="round">
+<use xlink:href="#metal" fill="url(#depth)" stroke="#12161b" stroke-width="3" transform="translate(0 19)"/>
+<use xlink:href="#metal" fill="url(#depth)" stroke="#2b323a" stroke-width="2" transform="translate(0 12)"/>
+<use xlink:href="#metal" fill="url(#rim)" stroke="#8d97a2" stroke-width="2" transform="translate(0 5)"/>
+</g>
+
+<!-- recess: a light lip on the lower edge of the hole, then a dark cut-in rim -->
+<g id="recess">
+<use xlink:href="#insert" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" transform="translate(0 3)" opacity=".95"/>
+<use xlink:href="#insert" fill="#0a1220" stroke="#06101c" stroke-width="7" stroke-linejoin="round"/>
+</g>
+
+<!-- blue glass -->
+<g id="glass"><g clip-path="url(#blueClip)">
+<use xlink:href="#insert" fill="url(#blue)"/>
+<path d="M139 191 Q147 184 160 197 L256 280 L352 197 Q365 184 373 191 L368 262 Q256 306 144 262 Z" fill="url(#gloss)"/>
+<path d="M146 187 Q150 184 158 192 L256 277 L354 192 Q362 184 366 187" fill="none" stroke="#fff" stroke-width="2.5" opacity=".7" filter="url(#blur1)"/>
+<ellipse cx="256" cy="337" rx="100" ry="36" fill="url(#cyan)"/>
+<use xlink:href="#insert" fill="none" stroke="#010a1e" stroke-width="16" filter="url(#blur4)" opacity=".85"/>
+<path d="M137 365 Q137 389 169 380 L213 340 Q225 328 240 328 H272 Q287 328 299 340 L343 380 Q375 389 375 365" fill="none" stroke="#3db0ff" stroke-width="4" opacity=".85" filter="url(#blur2)"/>
+<path d="M213 340 Q225 328 240 328 H272 Q287 328 299 340" fill="none" stroke="#c8f6ff" stroke-width="2.5" opacity=".95" filter="url(#blur1)"/>
+<use xlink:href="#insert" fill="none" stroke="#0e2a52" stroke-width="3"/>
+</g>
+<use xlink:href="#insert" fill="none" stroke="#7fa8d8" stroke-width="1" opacity=".55" transform="translate(0 -.5)"/>
+</g>
+
+<!-- steel face -->
+<g id="metal-face"><use xlink:href="#metal" fill="url(#silver)" stroke-linejoin="round"/>
+<g clip-path="url(#metalClip)">
+<rect x="46" y="85" width="420" height="342" filter="url(#grain)" opacity=".3" style="mix-blend-mode:soft-light"/>
+<rect x="46" y="85" width="420" height="342" fill="url(#shade)"/>
+<!-- polished sheen: one broad band and a thin sharp one -->
+<path d="M30 70 H250 L96 440 H30 Z" fill="url(#sweep)" opacity=".5" filter="url(#blur2)"/>
+<path d="M118 70 H140 L56 440 H34 Z" fill="#fff" opacity=".3" filter="url(#blur1)"/>
+<!-- bevel: crisp light on top and left edges, dark on bottom and right -->
+<use xlink:href="#metal" fill="none" stroke="#0c1117" stroke-width="16" filter="url(#blur4)" opacity=".5" transform="translate(0 -7)"/>
+<use xlink:href="#metal" fill="none" stroke="url(#glint)" stroke-width="10" filter="url(#blur1)" opacity=".95" transform="translate(0 4)"/>
+<use xlink:href="#metal" fill="none" stroke="#fff" stroke-width="3" opacity="1" transform="translate(0 2)"/>
+</g>
+<use xlink:href="#metal" fill="none" stroke="#3a424c" stroke-width="2.5" stroke-linejoin="round"/>
+<use xlink:href="#metal" fill="none" stroke="#c9d0d8" stroke-width=".8" stroke-linejoin="round" transform="translate(0 1.4)" opacity=".7"/>
 </g>
 </svg>
