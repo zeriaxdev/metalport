@@ -54,6 +54,7 @@ The manual steps behind it: [PIPELINE.md](docs/PIPELINE.md) and [PORTING-A-NEW-G
 - **Metal HUD** (fps, GPU time): add `-hud` to the game's Steam Launch Options.
 - **Mods** are opt-in. Build with `--mods`, or run `tools/mods "/path/to/Game.app" install`. Add `-mods` to the Launch Options to load mods applied by r2modmac. Named Thunderstore profiles: [MODS.md](docs/MODS.md).
 - **Saves** sync through Steam Cloud when you built with `--steam-play`.
+- **Dashboard:** `python3 tools/dashboard.py` opens a local page (127.0.0.1 only) with your built apps and their versions, whether they run, problems found in the logs with a plain-language hint, mod profiles, recent logs, backups, and a box to check a game's compatibility.
 
 ## How it works
 

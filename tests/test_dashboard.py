@@ -1,0 +1,35 @@
+"""tools/dashboard.py helpers: log problem hints, the log-file allow-list and version detection. No server, no game."""
+import importlib.util, os, tempfile, unittest
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location('dashboard', os.path.join(os.path.dirname(__file__), '..', 'tools', 'dashboard.py'))
+dashboard = importlib.util.module_from_spec(spec); spec.loader.exec_module(dashboard)
+
+
+class DashboardHelpers(unittest.TestCase):
+    def log(self, text):
+        handle = tempfile.NamedTemporaryFile('w', suffix='.log', delete=False); handle.write(text); handle.close()
+        self.addCleanup(os.unlink, handle.name); return handle.name
+
+    def test_scan_names_known_problems_with_counts(self):
+        path = self.log('ok\nDllNotFoundException: AudioPluginDissonance x\nDllNotFoundException: AudioPluginDissonance y\nNetworkConfig mismatch\n')
+        found = {hint['meaning']: hint for hint in dashboard.scan(path)}
+        native = found['A Windows-only native plugin has no Mac version']
+        self.assertEqual((native['count'], native['sample']), (2, 'AudioPluginDissonance'))
+        self.assertIn('A joining player has a different mod list or mod versions', found)
+        self.assertEqual(dashboard.scan(self.log('all good\n')), [])
+        self.assertEqual(dashboard.scan(None), [])
+
+    def test_version_is_read_from_the_start_of_a_long_log(self):
+        path = self.log('boot\nVERSION: v0.5.4\n' + 'noise\n' * 50000)
+        self.assertEqual(dashboard.head_match(path, r'VERSION: (\S+)'), 'v0.5.4')
+
+    def test_only_log_files_under_known_folders_can_be_read(self):
+        self.assertFalse(dashboard.allowed('/etc/passwd'))
+        self.assertFalse(dashboard.allowed(self.log('x')))                              # a .log, but outside the allowed folders
+        self.assertTrue(dashboard.allowed(str(dashboard.LOGS / 'REPO.log')))
+        self.assertFalse(dashboard.allowed(str(dashboard.LOGS / '..' / '..' / 'secret.txt')))
+
+
+if __name__ == '__main__':
+    unittest.main()
