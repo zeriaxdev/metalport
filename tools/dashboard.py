@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""A small local mod manager for your native Mac ports (stdlib only, serves 127.0.0.1): profiles, mod icons, enable/disable, update or pick a
-version, launch, plus problems found in logs, logs, backups and a compatibility check. Changes go through tools/mp-mods.
-usage: tools/dashboard.py [--port 8765] [--no-open]"""
-import argparse, glob, json, os, re, subprocess, threading, webbrowser
+"""A small local mod manager for your native Mac ports (stdlib only, serves 127.0.0.1): modpacks (profiles) with mod icons and info,
+enable/disable, update or pick a version, launch, duplicate, share and import modpack codes, and tools (compatibility check, logs, backups).
+Changes go through tools/mp-mods. usage: tools/dashboard.py [--port 8765] [--no-open]"""
+import argparse, glob, json, os, re, shutil, subprocess, threading, webbrowser
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,7 +13,9 @@ HOME = Path.home()
 LOGS = HOME / 'Library/Logs/metalport'
 SUPPORT = HOME / 'Library/Application Support/metalport'
 GAMES = {'local.port.lethalcompany.metal': ('lc', 'Lethal Company', 'LethalCompany'), 'local.repo.port': ('repo', 'R.E.P.O.', 'REPO')}   # bundle id -> mp-mods key, title, binary
+COMMUNITY = {'lc': 'lethal-company', 'repo': 'repo'}
 NAME = re.compile(r'^[A-Za-z0-9._-]+$')
+CODE = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
 # (pattern, what it means, what to do). Only things this project has actually hit.
 HINTS = [
     (r'DllNotFoundException: (\S+)', 'A Windows-only native plugin has no Mac version', 'tools/natives.py has stand-ins for Steam, Discord and voice'),
@@ -65,6 +67,10 @@ def game_log(exe):
     return max(files, key=os.path.getmtime) if files else None
 
 
+def base_dir(game):
+    return next((SUPPORT / 'mods' / bundle for bundle, (key, _, _) in GAMES.items() if key == game), None)
+
+
 def profiles():
     out = []
     for bundle, (key, title, exe) in GAMES.items():
@@ -79,12 +85,10 @@ def profiles():
 
 
 def profile_dir(game, profile):
-    for bundle, (key, _, _) in GAMES.items():
-        if key == game:
-            base = SUPPORT / 'mods' / bundle
-            path = base if profile == 'default' else base / 'profiles' / profile
-            if NAME.match(profile) and path.is_dir(): return path
-    return None
+    base = base_dir(game)
+    if not base or not NAME.match(profile): return None
+    path = base if profile == 'default' else base / 'profiles' / profile
+    return path if path.is_dir() else None
 
 
 def mods(game, profile):
@@ -95,14 +99,28 @@ def mods(game, profile):
         try: m = json.load(open(pkg / 'manifest.json'))
         except (OSError, ValueError): continue
         author = m.get('namespace') or (pkg.name.split('-')[0] if '-' in pkg.name else '')        # some manifests lack "namespace"; the folder is Author-Name
-        out.append({'id': pkg.name, 'name': m.get('name', pkg.name), 'author': author, 'version': m.get('version_number', ''), 'desc': (m.get('description') or '')[:140],
-                    'enabled': not (pkg / 'disabled').is_dir(), 'icon': (pkg / 'icon.png').is_file(), 'online': '-' in pkg.name})
+        deps = [re.sub(r'-\d+(\.\d+)*$', '', d) for d in m.get('dependencies', []) if isinstance(d, str)]
+        out.append({'id': pkg.name, 'name': m.get('name', pkg.name), 'author': author, 'version': m.get('version_number', ''), 'desc': m.get('description') or '', 'website': m.get('website_url') or '',
+                    'deps': deps, 'enabled': not (pkg / 'disabled').is_dir(), 'icon': (pkg / 'icon.png').is_file(), 'online': '-' in pkg.name})
     return out
+
+
+def readme(game, profile, pkg):
+    path = profile_dir(game, profile)
+    if not path or not NAME.match(pkg): return ''
+    for name in ('README.md', 'readme.md'):
+        f = path / 'packages' / pkg / name
+        if f.is_file():
+            text = re.sub(r'!\[[^\]]*\]\([^)]*\)|<[^>]+>', '', f.read_text(errors='replace'))                      # drop images and html
+            text = re.sub(r'\[\]\([^)]*\)', '', text)                                                                # badge links left empty by that
+            text = re.sub(r'\[([^\]]+)\]\([^)]*\)', r'\1', text)                                                    # [label](url) -> label
+            return re.sub(r'^#+\s*', '', re.sub(r'\n{3,}', '\n\n', text), flags=re.M)[:2500].strip()
+    return ''
 
 
 JOB = {'id': 0, 'label': '', 'state': 'idle', 'output': ''}
 LOCK = threading.Lock()
-OUTDATED = {}
+OUTDATED, SHARED = {}, {}
 
 
 def mp(game, profile, *cmd):
@@ -126,15 +144,12 @@ def start_job(label, argv, after=None):
     return True
 
 
-COMMUNITY = {'lc': 'lethal-company', 'repo': 'repo'}
-
-
 def versions(pkg, game):
     # ponytail: the JSON API only returns the latest version, so read the package's /versions/ page; it breaks if Thunderstore changes that page.
     namespace, _, name = pkg.partition('-')
     request = urllib.request.Request(f'https://thunderstore.io/c/{COMMUNITY.get(game, "lethal-company")}/p/{namespace}/{name}/versions/', headers={'User-Agent': 'Mozilla/5.0 metalport-dashboard'})
     with urllib.request.urlopen(request, timeout=20) as r: html = r.read().decode(errors='replace')
-    found = {v for v in re.findall(r'/v/(\d+\.\d+\.\d+(?:\.\d+)?)/', html)}
+    found = set(re.findall(r'/v/(\d+\.\d+\.\d+(?:\.\d+)?)/', html))
     return sorted(found, key=lambda s: [int(x) for x in s.split('.')], reverse=True)[:25]
 
 
@@ -159,82 +174,106 @@ def problems(game, profile):
     return found + [dict(p, meaning=p['meaning'] + ' (build log)') for p in scan(game_log(exe))]
 
 
-PAGE = r"""<!doctype html><meta charset=utf-8><title>metalport</title><meta name=viewport content="width=device-width,initial-scale=1">
+PAGE = r"""<!doctype html><meta charset=utf-8><title>metalport</title>
 <style>
-:root{--bg:#14151b;--side:#0e0f14;--card:#1b1d26;--line:#262935;--tx:#e4e7ee;--dim:#8a90a2;--green:#34d399;--blue:#5b9dff;--amber:#fbbf24;--red:#f87171}
-*{box-sizing:border-box}body{margin:0;font:14px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--tx);display:flex;height:100vh}
-aside{width:230px;background:var(--side);border-right:1px solid var(--line);padding:16px 10px;overflow:auto;flex:none}
-.logo{font-weight:700;letter-spacing:.04em;padding:0 8px 14px}.g{margin:10px 0 2px;padding:0 8px;display:flex;align-items:center;gap:8px;color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
-.dot{width:8px;height:8px;border-radius:50%;background:#444}.dot.on{background:var(--green)}.p{padding:7px 10px;border-radius:7px;cursor:pointer;display:flex;justify-content:space-between}.p:hover{background:#171922}.p.sel{background:#202431}.p small{color:var(--dim)}
-main{flex:1;display:flex;flex-direction:column;min-width:0}header{padding:14px 22px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-h1{font-size:18px;margin:0;font-weight:650}.sub{color:var(--dim)}.sp{flex:1}
-input.s{background:var(--card);border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:8px 12px;width:240px}
-button{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer;font:inherit}button:hover{border-color:#3a3f52}
-button.go{background:var(--green);color:#06281b;border:0;font-weight:650}button.go:disabled{background:#2a2d38;color:#777}button.up{background:#16233a;border-color:#244a85;color:var(--blue);padding:5px 10px}
-nav{display:flex;gap:4px;padding:0 22px;border-bottom:1px solid var(--line)}nav a{padding:10px 14px;color:var(--dim);cursor:pointer;border-bottom:2px solid transparent}nav a.on{color:var(--tx);border-color:var(--green)}
-.chips{display:flex;gap:6px;padding:12px 22px 4px}.chip{padding:4px 12px;border-radius:99px;background:var(--card);color:var(--dim);cursor:pointer;font-size:13px}.chip.on{background:#25303f;color:var(--tx)}
-.list{overflow:auto;padding:6px 22px 80px;flex:1}.banner{margin:12px 22px 0;background:#3a2d0c;color:var(--amber);border-radius:8px;padding:8px 14px}
-.mod{display:flex;align-items:center;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0}.mod.off{opacity:.5}
-.mod img,.ph{width:52px;height:52px;border-radius:8px;flex:none;background:#262935;object-fit:cover}.meta{flex:1;min-width:0}.meta b{font-weight:600}.by{color:var(--dim);margin-left:8px;font-size:13px}
-.desc{color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ver{color:var(--dim);font-variant-numeric:tabular-nums;min-width:56px;text-align:right}
-.sw{position:relative;width:42px;height:24px;flex:none}.sw input{opacity:0;position:absolute;inset:0;cursor:pointer;z-index:1}.sw i{position:absolute;inset:0;background:#3a3f52;border-radius:99px;transition:.15s}
-.sw i:after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.15s}.sw input:checked+i{background:var(--green)}.sw input:checked+i:after{left:21px}
-.more{padding:4px 10px}.row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0}.row .n{flex:1}.dim{color:var(--dim)}.warn{color:var(--amber)}
-pre{background:#0d0e13;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;font-size:12px;white-space:pre-wrap;max-height:60vh}.e{color:var(--red)}.w{color:var(--amber)}a.l{color:var(--blue);cursor:pointer}
-#job{position:fixed;right:18px;bottom:18px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;max-width:420px;display:none;box-shadow:0 8px 30px #0008}#job pre{max-height:180px;margin:8px 0 0}
-#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center}#modal div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;min-width:300px}select{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%;margin:10px 0}
-.empty{color:var(--dim);padding:40px;text-align:center}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(#6f7380,#a4a8b3 400px,#a4a8b3);font:12px/1.35 Verdana,Arial,sans-serif;color:#222}
+a,.lk{color:#2a4f9a;cursor:pointer;text-decoration:none}a:hover,.lk:hover{text-decoration:underline}
+#wrap{width:1080px;max-width:100%;margin:0 auto;background:#e4e6ec;box-shadow:0 0 22px #0006;min-height:100vh}
+#head{height:84px;background:linear-gradient(#f7f8fc,#c9cfe2);border-bottom:1px solid #8d97b5;display:flex;align-items:center;padding:0 22px;gap:18px}
+.logo{font:italic 900 34px/1 'Arial Black',Arial,sans-serif;color:#2b3a67;text-shadow:1px 1px 0 #fff,2px 2px 3px #0003;letter-spacing:-1px}.logo b{color:#4f74c4}.tag{color:#5d6786;font-size:11px;margin-top:20px}
+.sp{flex:1}#head input{border:1px solid #8d97b5;border-radius:3px;padding:5px 8px;width:220px;background:#fff;font:inherit}
+#games{display:flex;background:linear-gradient(#fff,#d3d8e6);border-bottom:1px solid #9aa3bd}#games div{padding:9px 26px;font:bold 13px Arial;color:#2b3a67;border-right:1px solid #b2b9cc;cursor:pointer}
+#games div.on{background:linear-gradient(#6482c0,#3d5a9d);color:#fff}#games div i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#9aa3bd;margin-right:7px}#games div i.run{background:#2fbf71;box-shadow:0 0 5px #2fbf71}
+#cols{display:flex;gap:14px;padding:14px}#left{width:196px;flex:none}#mid{flex:1;min-width:0}#right{width:264px;flex:none}
+.ph{background:linear-gradient(#9da1ad,#777c89);color:#fff;font:bold 11px Arial;letter-spacing:.06em;text-transform:uppercase;padding:5px 10px;border-radius:3px 3px 0 0;text-shadow:0 1px 0 #0004}
+.pl{background:#f6f7fa;border:1px solid #c3c8d8;border-top:0;margin-bottom:12px}.pl div{padding:6px 10px;border-bottom:1px solid #e3e6ef;cursor:pointer;display:flex;justify-content:space-between;gap:6px}.pl div:hover{background:#e9edf7}.pl div.on{background:#d5def2;font-weight:bold}.pl small{color:#7a8299}
+.btn{font:bold 11px Arial;color:#2b3a67;background:linear-gradient(#fdfdfe,#cdd2e0);border:1px solid #7d869f;border-radius:4px;padding:5px 11px;cursor:pointer;text-shadow:0 1px 0 #fff}.btn:hover{background:linear-gradient(#fff,#dbe0ee)}
+.btn.pri{background:linear-gradient(#7f9bd6,#3f5fa4);color:#fff;border-color:#2c4682;text-shadow:0 1px 0 #0005}.btn.go{background:linear-gradient(#7fd69c,#2f9a5a);color:#fff;border-color:#237a46;text-shadow:0 1px 0 #0005}.btn:disabled{opacity:.5;cursor:default}.btn.sm{padding:2px 8px}
+.packhead{display:flex;align-items:center;gap:8px;background:linear-gradient(#fafbfd,#dde1ee);border:1px solid #b2b9cc;border-radius:5px 5px 0 0;padding:10px 14px}.packhead h2{margin:0;font:bold 18px Arial;color:#2b3a67}.sub{color:#6a738d}
+.tabs{display:flex;background:#c8cddc;border-left:1px solid #b2b9cc;border-right:1px solid #b2b9cc;padding:6px 8px 0;gap:3px}.tabs span{padding:6px 18px;font:bold 12px Arial;color:#fff;background:linear-gradient(#aab1c6,#8c94ac);border-radius:6px 6px 0 0;cursor:pointer;text-shadow:0 1px 0 #0004}
+.tabs span.on{background:linear-gradient(#6a88c6,#3d5a9d)}.bar{display:flex;gap:8px;align-items:center;padding:8px 10px;background:#eef0f6;border:1px solid #b2b9cc;border-top:0}.bar input{flex:1;border:1px solid #9aa3bd;border-radius:3px;padding:4px 8px;font:inherit}
+.rows{background:#fff;border:1px solid #b2b9cc;border-top:0;min-height:200px}.row{display:flex;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid #dde1ec;cursor:pointer}.row:nth-child(even){background:#f4f6fb}.row:hover{background:#e6ecf8}.row.sel{background:#d5def2}.row.off{opacity:.55}
+.row img,.ph2{width:56px;height:56px;flex:none;border:1px solid #b2b9cc;background:#dde1ec;object-fit:cover}.row .m{flex:1;min-width:0}.row b{color:#2a4f9a;font-size:13px}.row .d{color:#444;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .by{color:#8a90a2;font-size:10px}
+.tag{font:bold 9px Arial;color:#fff;border-radius:3px;padding:1px 5px;margin-left:6px;vertical-align:1px}.tag.u{background:#4f74c4}.tag.o{background:#8a90a2}.ver{color:#6a738d;font-size:11px;min-width:46px;text-align:right}
+.box{background:#f6f7fa;border:1px solid #c3c8d8;border-top:0;padding:10px;margin-bottom:12px}.box h3{margin:0 0 4px;font:bold 15px Arial;color:#2b3a67}.box img{width:84px;height:84px;float:left;margin:0 10px 6px 0;border:1px solid #b2b9cc}.box p{margin:4px 0}.box .k{color:#6a738d;font-size:11px;text-transform:uppercase;margin-top:10px}
+.rd{background:#fff;border:1px solid #c3c8d8;padding:6px;max-height:150px;overflow:auto;white-space:pre-wrap;font-size:11px;color:#444;clear:both}.chip{display:inline-block;background:#dfe4f1;border:1px solid #b2b9cc;border-radius:9px;padding:0 7px;margin:2px 2px 0 0;font-size:11px}
+.warn{color:#a56a00}.dim{color:#7a8299}.warnrow{padding:8px 12px;border-bottom:1px solid #dde1ec}pre{background:#fff;border:1px solid #b2b9cc;padding:8px;margin:0;max-height:55vh;overflow:auto;white-space:pre-wrap;font-size:11px}.e{color:#b3261e}.w{color:#a56a00}
+#banner{background:#fff3cd;border:1px solid #e0c36a;color:#7a5b00;padding:6px 12px;margin-bottom:10px;border-radius:3px}
+#job{position:fixed;right:16px;bottom:16px;background:#f6f7fa;border:1px solid #7d869f;border-radius:5px;padding:8px 12px;max-width:380px;display:none;box-shadow:0 4px 18px #0005}#job pre{max-height:140px;margin-top:6px}
+#modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center}#mbox{background:#f6f7fa;border:1px solid #7d869f;border-radius:6px;padding:16px;min-width:320px;box-shadow:0 8px 30px #0008}#mbox h3{margin:0 0 8px;font:bold 15px Arial;color:#2b3a67}#mbox select,#mbox input{width:100%;margin:6px 0 10px;padding:5px;border:1px solid #9aa3bd;border-radius:3px;font:inherit}
+.empty{padding:36px;text-align:center;color:#8a90a2}
 </style>
-<aside><div class=logo>metalport</div><div id=side></div></aside>
-<main><header><div><h1 id=title>…</h1><div class=sub id=sub></div></div><div class=sp></div><input class=s id=q placeholder="Search mods" oninput="S.q=this.value;draw()"><button id=chk onclick=checkUpdates()>Check updates</button><button class=go id=play onclick=launch()>Launch</button></header>
-<nav id=tabs></nav><div id=banner></div><div class=chips id=chips></div><div class=list id=body></div></main>
+<div id=wrap>
+<div id=head><div class=logo>metal<b>port</b></div><div class=tag>native mac ports</div><div class=sp></div><input id=q placeholder="Search mods" oninput="S.q=this.value;mid()"></div>
+<div id=games></div><div id=cols><div id=left></div><div id=mid></div><div id=right></div></div></div>
 <div id=job></div><div id=modal onclick="if(event.target==this)this.style.display='none'"><div id=mbox></div></div>
 <script>
-const S={games:[],game:null,profile:null,mods:[],out:{},tab:'mods',filter:'all',q:'',running:[],job:{id:0}};
+const S={games:[],game:null,profile:null,page:'pack',tab:'mods',mods:[],sel:null,out:{},q:'',running:[],job:{id:0},shared:{},probs:[],readme:''};
+const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ago=t=>{const s=Math.round(Date.now()/1000-t);return s<90?s+' s ago':s<5400?Math.round(s/60)+' min ago':s<172800?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago'};
 const api=p=>fetch(p).then(r=>r.json());
 const post=(p,b)=>fetch(p,{method:'POST',headers:{'X-MP':'1'},body:JSON.stringify(b)}).then(r=>r.json());
-async function boot(){const d=await api('/api/games');S.games=d.games;S.running=d.running;
- if(!S.game&&S.games.length){const g=S.games[0];S.game=g.game;S.profile=g.recent||(g.profiles[0]||{name:'default'}).name}
- side();await loadMods();}
-function side(){document.getElementById('side').innerHTML=S.games.map(g=>`<div class=g><span class="dot ${S.running.includes(g.game)?'on':''}"></span>${esc(g.title)} <span style="margin-left:auto;text-transform:none;letter-spacing:0">${esc(g.version||'')}</span></div>`+
- g.profiles.map(p=>`<div class="p ${g.game==S.game&&p.name==S.profile?'sel':''}" onclick="pick('${g.game}','${esc(p.name)}')"><span>${esc(p.name)}</span><small>${p.count}</small></div>`).join('')).join('')}
-async function pick(g,p){S.game=g;S.profile=p;S.out={};side();await loadMods()}
-async function loadMods(){const d=await api(`/api/mods?game=${S.game}&profile=${encodeURIComponent(S.profile)}`);S.mods=d.mods;draw()}
-function draw(){const g=S.games.find(x=>x.game==S.game);if(!g)return;const on=S.mods.filter(m=>m.enabled).length;
- document.getElementById('title').textContent=S.profile;document.getElementById('sub').textContent=`${g.title} · ${on} of ${S.mods.length} enabled`;
- const run=S.running.includes(S.game);const pl=document.getElementById('play');pl.disabled=run;pl.textContent=run?'Running':'Launch';
- document.getElementById('banner').innerHTML=run?'<div class=banner>The game is running. Close it to change mods.</div>':'';
- document.getElementById('tabs').innerHTML=['mods','problems','logs','check','backups'].map(t=>`<a class="${S.tab==t?'on':''}" onclick="S.tab='${t}';draw()">${t[0].toUpperCase()+t.slice(1)}</a>`).join('');
- document.getElementById('chips').style.display=S.tab=='mods'?'flex':'none';
- document.getElementById('chips').innerHTML=[['all','All'],['on','Enabled'],['off','Disabled'],['upd','Updates '+Object.keys(S.out).length]].map(([k,l])=>`<span class="chip ${S.filter==k?'on':''}" onclick="S.filter='${k}';draw()">${l}</span>`).join('');
- document.getElementById('q').style.display=S.tab=='mods'?'':'none';document.getElementById('chk').style.display=S.tab=='mods'?'':'none';
- ({mods,problems,logs,check,backups})[S.tab]()}
-function mods(){let l=S.mods.filter(m=>(m.name+m.author).toLowerCase().includes(S.q.toLowerCase())&&(S.filter=='all'||(S.filter=='on'&&m.enabled)||(S.filter=='off'&&!m.enabled)||(S.filter=='upd'&&S.out[m.id])));
- document.getElementById('body').innerHTML=l.map(m=>`<div class="mod ${m.enabled?'':'off'}">${m.icon?`<img loading=lazy src="/api/icon?game=${S.game}&profile=${encodeURIComponent(S.profile)}&pkg=${encodeURIComponent(m.id)}">`:'<div class=ph></div>'}
- <div class=meta><b>${esc(m.name)}</b><span class=by>${esc(m.author)}</span><div class=desc>${esc(m.desc)}</div></div><span class=ver>${esc(m.version)}</span>
- ${S.out[m.id]?`<button class=up onclick="doMod('update','${m.id}')">↑ ${esc(S.out[m.id])}</button>`:''}${m.online?`<button class=more onclick="versions('${m.id}')">⋯</button>`:''}
- <label class=sw><input type=checkbox ${m.enabled?'checked':''} onchange="doMod(this.checked?'enable':'disable','${m.id}')"><i></i></label></div>`).join('')||'<div class=empty>No mods here</div>'}
-async function problems(){const d=await api(`/api/problems?game=${S.game}&profile=${encodeURIComponent(S.profile)}`);
- document.getElementById('body').innerHTML=d.problems.map(p=>`<div class=row><span class=warn style="min-width:34px">${p.count}×</span><div class=n>${esc(p.meaning)} ${p.sample?`<code>${esc(p.sample)}</code>`:''}<div class=dim>${esc(p.action)}</div></div></div>`).join('')||'<div class=empty>No known problems in the logs</div>'}
-async function logs(){const d=await api('/api/logs');document.getElementById('body').innerHTML=d.logs.map(l=>`<div class=row><a class="l n" onclick="showLog('${esc(l.path)}')">${esc(l.name)}</a><span class=dim>${(l.size/1024).toFixed(0)} KB · ${ago(l.mtime)}</span></div>`).join('')+'<pre id=lv style="display:none"></pre>'}
-async function showLog(p){const t=await fetch('/api/log?path='+encodeURIComponent(p)).then(r=>r.text());const v=document.getElementById('lv');v.style.display='block';
- v.innerHTML=esc(t).split('\n').map(x=>/error|exception|failed/i.test(x)?`<span class=e>${x}</span>`:/warn/i.test(x)?`<span class=w>${x}</span>`:x).join('\n');v.scrollIntoView()}
-function check(){document.getElementById('body').innerHTML='<div class=row><input class=s style="flex:1" id=target placeholder="Steam app ID or Windows game folder"><button class=go onclick=runCheck()>Check</button></div><pre id=co style="display:none"></pre>'}
-async function runCheck(){const o=document.getElementById('co');o.style.display='block';o.textContent='checking…';const r=await post('/api/check',{target:document.getElementById('target').value});o.textContent=r.output}
-async function backups(){const d=await api('/api/backups');document.getElementById('body').innerHTML=d.backups.map(b=>`<div class=row><span class=n>${esc(b.name)}</span><span class=dim>${ago(b.mtime)}</span></div>`).join('')||'<div class=empty>No backups yet</div>'}
-async function doMod(action,pkg,version){const r=await post('/api/mod',{game:S.game,profile:S.profile,action,pkg,version});if(r.error){alert(r.error);await loadMods();return}pollJob()}
-async function versions(pkg){const m=document.getElementById('modal'),b=document.getElementById('mbox');m.style.display='flex';b.innerHTML='<div class=dim>Loading versions…</div>';
- const r=await api('/api/versions?game='+S.game+'&pkg='+encodeURIComponent(pkg));if(r.error){b.innerHTML=`<div class=warn>${esc(r.error)}</div>`;return}
- const cur=S.mods.find(x=>x.id==pkg).version;b.innerHTML=`<b>${esc(pkg)}</b><div class=dim>installed ${esc(cur)}</div><select id=vs>${r.versions.map(v=>`<option ${v==cur?'selected':''}>${v}</option>`).join('')}</select><button class=go onclick="document.getElementById('modal').style.display='none';doMod('update','${pkg}',document.getElementById('vs').value)">Install this version</button>`}
+const G=()=>S.games.find(x=>x.game==S.game);const icon=m=>`/api/icon?game=${S.game}&profile=${encodeURIComponent(S.profile)}&pkg=${encodeURIComponent(m.id)}`;
+async function boot(pick){const d=await api('/api/games');S.games=d.games;S.running=d.running;
+ if(!S.game||!G()){const g=S.games[0];if(!g)return;S.game=g.game;S.profile=g.recent||g.profiles[0].name}
+ if(pick)S.profile=pick;all();await loadMods()}
+async function loadMods(){const d=await api(`/api/mods?game=${S.game}&profile=${encodeURIComponent(S.profile)}`);S.mods=d.mods;S.sel=null;S.out=((S.shared.out||{})[S.game+'/'+S.profile])||S.out;all();loadProbs()}
+async function loadProbs(){const d=await api(`/api/problems?game=${S.game}&profile=${encodeURIComponent(S.profile)}`);S.probs=d.problems;mid()}
+function all(){bar();left();mid();right()}
+function bar(){$('games').innerHTML=S.games.map(g=>`<div class="${g.game==S.game?'on':''}" onclick="swGame('${g.game}')"><i class="${S.running.includes(g.game)?'run':''}"></i>${esc(g.title)}</div>`).join('')}
+function swGame(g){S.game=g;S.profile=G().recent||G().profiles[0].name;S.page='pack';S.out={};boot()}
+function left(){const g=G();if(!g)return;
+ $('left').innerHTML=`<div class=ph>Modpacks</div><div class=pl>${g.profiles.map(p=>`<div class="${S.page=='pack'&&p.name==S.profile?'on':''}" onclick="selPack('${esc(p.name)}')"><span>${esc(p.name)}</span><small>${p.count}</small></div>`).join('')}<div style="justify-content:flex-start;gap:6px;background:#eef0f6"><button class="btn sm" onclick="importBox()">Import code</button></div></div>
+ <div class=ph>Tools</div><div class=pl>${[['check','Compatibility check'],['logs','Logs'],['backups','Backups']].map(([k,l])=>`<div class="${S.page==k?'on':''}" onclick="S.page='${k}';all()">${l}</div>`).join('')}</div>`}
+function selPack(n){S.page='pack';S.profile=n;S.tab='mods';S.out={};S.q='';$('q').value='';loadMods()}
+function mid(){const run=S.running.includes(S.game);$('q').style.display=S.page=='pack'?'':'none';
+ if(S.page=='check')return tool('Compatibility check','<div class=bar style="border-top:1px solid #b2b9cc"><input id=target placeholder="Steam app ID or a Windows game folder"><button class="btn pri" onclick=runCheck()>Check</button></div><pre id=co style="display:none;margin:10px"></pre>');
+ if(S.page=='logs')return logsPage();if(S.page=='backups')return backupsPage();
+ const on=S.mods.filter(m=>m.enabled).length,up=Object.keys(S.out).length;
+ let l=S.mods.filter(m=>(m.name+m.author).toLowerCase().includes(S.q.toLowerCase())&&(S.tab!='updates'||S.out[m.id]));
+ $('mid').innerHTML=(run?'<div id=banner>The game is running. Close it to change mods.</div>':'')+
+ `<div class=packhead><div><h2>${esc(S.profile)}</h2><div class=sub>${esc(G().title)} · ${on} of ${S.mods.length} mods on</div></div><div class=sp></div>
+  <button class="btn" onclick=dupBox()>Duplicate</button><button class="btn" onclick=shareBox()>Share</button><button class="btn go" ${run?'disabled':''} onclick=launch()>${run?'Running':'▶ Launch'}</button></div>
+ <div class=tabs>${[['mods','Mods ('+S.mods.length+')'],['updates','Updates ('+up+')'],['problems','Problems ('+S.probs.length+')']].map(([k,t])=>`<span class="${S.tab==k?'on':''}" onclick="S.tab='${k}';mid()">${t}</span>`).join('')}</div>`+
+ (S.tab=='problems'?`<div class=rows>${S.probs.map(p=>`<div class=warnrow><span class=warn>${p.count}×</span> ${esc(p.meaning)} ${p.sample?`<span class=chip>${esc(p.sample)}</span>`:''}<div class=dim>${esc(p.action)}</div></div>`).join('')||'<div class=empty>No known problems in the logs</div>'}</div>`:
+ `<div class=bar><span class=dim>${S.tab=='updates'?'Mods with a newer version':'Click a mod for details'}</span><div class=sp style="flex:1"></div><button class="btn" onclick=checkUpdates()>Check for updates</button></div>
+  <div class=rows>${l.map(m=>`<div class="row ${m.enabled?'':'off'} ${S.sel==m.id?'sel':''}" onclick="S.sel='${m.id}';loadReadme();mid();right()">
+   ${m.icon?`<img loading=lazy src="${icon(m)}">`:'<div class=ph2></div>'}<div class=m><b>${esc(m.name)}</b>${S.out[m.id]?`<span class="tag u">UPDATE ${esc(S.out[m.id])}</span>`:''}${m.enabled?'':'<span class="tag o">OFF</span>'}<div class=d>${esc(m.desc)}</div><div class=by>by ${esc(m.author)}</div></div>
+   <span class=ver>${esc(m.version)}</span><button class="btn sm ${m.enabled?'':'pri'}" onclick="event.stopPropagation();doMod('${m.enabled?'disable':'enable'}','${m.id}')">${m.enabled?'Turn off':'Turn on'}</button></div>`).join('')||'<div class=empty>Nothing here</div>'}</div>`)}
+function tool(title,body){$('mid').innerHTML=`<div class=packhead><h2>${title}</h2></div>${body}`}
+async function logsPage(){const d=await api('/api/logs');tool('Logs',`<div class=rows>${d.logs.map(l=>`<div class=row onclick="showLog('${esc(l.path)}')"><div class=m><b>${esc(l.name)}</b></div><span class=dim>${(l.size/1024).toFixed(0)} KB · ${ago(l.mtime)}</span></div>`).join('')}</div><pre id=lv style="display:none;margin-top:10px"></pre>`)}
+async function showLog(p){const t=await fetch('/api/log?path='+encodeURIComponent(p)).then(r=>r.text());const v=$('lv');v.style.display='block';v.innerHTML=esc(t).split('\n').map(x=>/error|exception|failed/i.test(x)?`<span class=e>${x}</span>`:/warn/i.test(x)?`<span class=w>${x}</span>`:x).join('\n');v.scrollIntoView()}
+async function backupsPage(){const d=await api('/api/backups');tool('Backups',`<div class=rows>${d.backups.map(b=>`<div class=row style="cursor:default"><div class=m><b>${esc(b.name)}</b></div><span class=dim>${ago(b.mtime)}</span></div>`).join('')||'<div class=empty>No backups yet</div>'}</div>`)}
+async function runCheck(){const o=$('co');o.style.display='block';o.textContent='checking…';const r=await post('/api/check',{target:$('target').value});o.textContent=r.output}
+function right(){const g=G();if(!g)return;const m=S.mods.find(x=>x.id==S.sel);
+ if(S.page!='pack'){$('right').innerHTML=`<div class=ph>${esc(g.title)}</div><div class=box><p>Game version <b>${esc(g.version||'unknown')}</b></p></div>`;return}
+ if(!m){const off=S.mods.filter(x=>!x.enabled);$('right').innerHTML=`<div class=ph>Modpack</div><div class=box><h3>${esc(S.profile)}</h3><p>${esc(g.title)} ${esc(g.version||'')}</p><div class=k>Mods</div><p>${S.mods.length-off.length} on, ${off.length} off</p>${off.length?`<div class=k>Turned off</div>${off.map(x=>`<span class=chip>${esc(x.name)}</span>`).join('')}`:''}
+  ${S.shared[S.game+'/'+S.profile]?`<div class=k>Share code</div><p><b>${esc(S.shared[S.game+'/'+S.profile])}</b></p>`:''}</div>`;return}
+ const needs=m.deps.filter(d=>S.mods.some(x=>x.id==d)||true),by=S.mods.filter(x=>x.deps.includes(m.id));
+ $('right').innerHTML=`<div class=ph>Mod info</div><div class=box>${m.icon?`<img src="${icon(m)}">`:''}<h3>${esc(m.name)}</h3><div class=dim>by ${esc(m.author)} · v${esc(m.version)}</div><p style="clear:both">${esc(m.desc)}</p>
+  <div style="margin:8px 0"><button class="btn sm" onclick="doMod('${m.enabled?'disable':'enable'}','${m.id}')">${m.enabled?'Turn off':'Turn on'}</button> ${S.out[m.id]?`<button class="btn sm pri" onclick="doMod('update','${m.id}')">Update to ${esc(S.out[m.id])}</button> `:''}${m.online?`<button class="btn sm" onclick="versions('${m.id}')">Choose version</button>`:''}</div>
+  ${m.website?`<div><a href="${esc(m.website)}" target=_blank rel=noopener>Website</a></div>`:''}
+  ${needs.length?`<div class=k>Needs</div>${needs.map(d=>`<span class=chip>${esc(d)}</span>`).join('')}`:''}${by.length?`<div class=k>Needed by</div>${by.map(x=>`<span class=chip>${esc(x.name)}</span>`).join('')}`:''}
+  ${S.readme?`<div class=k>About</div><div class=rd>${esc(S.readme)}</div>`:''}</div>`}
+async function loadReadme(){S.readme='';if(!S.sel)return;const d=await api(`/api/readme?game=${S.game}&profile=${encodeURIComponent(S.profile)}&pkg=${encodeURIComponent(S.sel)}`);S.readme=d.text;right()}
+function modal(html){$('mbox').innerHTML=html;$('modal').style.display='flex'}const close=()=>$('modal').style.display='none';
+async function doMod(action,pkg,version){const r=await post('/api/mod',{game:S.game,profile:S.profile,action,pkg,version});if(r.error){alert(r.error);return}pollJob()}
+async function versions(pkg){modal('<div class=dim>Loading versions…</div>');const r=await api('/api/versions?game='+S.game+'&pkg='+encodeURIComponent(pkg));if(r.error){modal(`<div class=warn>${esc(r.error)}</div><p><button class=btn onclick=close()>Close</button></p>`);return}
+ const cur=S.mods.find(x=>x.id==pkg).version;modal(`<h3>${esc(pkg)}</h3><div class=dim>installed ${esc(cur)}</div><select id=vs>${r.versions.map(v=>`<option ${v==cur?'selected':''}>${v}</option>`).join('')}</select><button class="btn pri" onclick="close();doMod('update','${pkg}',$('vs').value)">Install this version</button> <button class=btn onclick=close()>Cancel</button>`)}
+function dupBox(){modal(`<h3>Duplicate “${esc(S.profile)}”</h3><div class=dim>Makes a copy you can change without touching this one.</div><input id=nm placeholder="New modpack name" value="${esc(S.profile)}-copy"><button class="btn pri" onclick=dup()>Duplicate</button> <button class=btn onclick=close()>Cancel</button>`)}
+async function dup(){const name=$('nm').value;close();const r=await post('/api/duplicate',{game:S.game,profile:S.profile,name});if(r.error){alert(r.error);return}S.after=name;pollJob()}
+function shareBox(){modal(`<h3>Share “${esc(S.profile)}”</h3><div class=dim>This uploads the list of mod names and versions to Thunderstore and gives you a code. Friends import the code in this app or in r2modman.</div><p><button class="btn pri" onclick=share()>Upload and get code</button> <button class=btn onclick=close()>Cancel</button></p>`)}
+async function share(){close();const r=await post('/api/share',{game:S.game,profile:S.profile});if(r.error){alert(r.error);return}pollJob()}
+function importBox(){modal(`<h3>Import a modpack code</h3><input id=nm placeholder="Name for the new modpack"><input id=cd placeholder="Code, like 01a22304-bf80-305c-4e3d-1e2618e398d6"><button class="btn pri" onclick=imp()>Import</button> <button class=btn onclick=close()>Cancel</button>`)}
+async function imp(){const name=$('nm').value,code=$('cd').value;close();const r=await post('/api/import',{game:S.game,name,code});if(r.error){alert(r.error);return}S.after=name;pollJob()}
 async function checkUpdates(){const r=await post('/api/outdated',{game:S.game,profile:S.profile});if(r.error)alert(r.error);else pollJob()}
 async function launch(){const r=await post('/api/launch',{game:S.game,profile:S.profile});if(r.error)alert(r.error);else pollJob()}
-let timer;async function pollJob(){const j=await api('/api/job');const el=document.getElementById('job');S.running=j.running;
+let timer;async function pollJob(){const j=await api('/api/job');const el=$('job');S.running=j.running;S.shared={...S.shared,...j.shared};S.shared.out=j.outdated;
  if(j.state=='idle'){el.style.display='none';return}
- el.style.display='block';el.innerHTML=`<b>${j.state=='running'?'⏳ ':j.state=='done'?'✓ ':'✗ '}${esc(j.label)}</b>${j.output?`<pre>${esc(j.output)}</pre>`:''}${j.state!='running'?'<div style="text-align:right;margin-top:6px"><a class=l onclick="document.getElementById(\'job\').style.display=\'none\'">dismiss</a></div>':''}`;
- if(j.state=='running'){clearTimeout(timer);timer=setTimeout(pollJob,1200)}else if(j.id!=S.job.id){S.job=j;S.out=(j.outdated||{})[S.game+'/'+S.profile]||S.out;await loadMods()}}
-boot();setInterval(async()=>{const d=await api('/api/games');S.running=d.running;side();draw()},8000);
+ el.style.display='block';el.innerHTML=`<b>${j.state=='running'?'⏳ ':j.state=='done'?'✓ ':'✗ '}${esc(j.label)}</b>${j.output?`<pre>${esc(j.output)}</pre>`:''}${j.state!='running'?`<div style="text-align:right;margin-top:4px"><a class=lk onclick="$('job').style.display='none'">dismiss</a></div>`:''}`;
+ if(j.state=='running'){clearTimeout(timer);timer=setTimeout(pollJob,1200)}else if(j.id!=S.job.id){S.job=j;const n=S.after;S.after=null;await boot(n);}}
+boot();setInterval(async()=>{const d=await api('/api/games');S.running=d.running;bar();if(S.page=='pack')mid()},8000);
 </script>"""
 
 
@@ -252,21 +291,23 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.trusted(): return self.send({'error': 'forbidden'}, code=403)
         url = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(url.query).items()}
+        g, p = q.get('game', ''), q.get('profile', '')
         if url.path == '/': return self.send(PAGE, 'text/html')
         if url.path == '/api/games': return self.send({'games': profiles(), 'running': sorted(running_games())})
-        if url.path == '/api/mods': return self.send({'mods': mods(q.get('game', ''), q.get('profile', ''))})
-        if url.path == '/api/problems': return self.send({'problems': problems(q.get('game', ''), q.get('profile', ''))})
+        if url.path == '/api/mods': return self.send({'mods': mods(g, p)})
+        if url.path == '/api/readme': return self.send({'text': readme(g, p, q.get('pkg', ''))})
+        if url.path == '/api/problems': return self.send({'problems': problems(g, p)})
         if url.path == '/api/logs': return self.send({'logs': logs()})
         if url.path == '/api/backups': return self.send({'backups': backups()})
         if url.path == '/api/job':
-            with LOCK: job = dict(JOB, outdated=OUTDATED, running=sorted(running_games()))
+            with LOCK: job = dict(JOB, outdated=OUTDATED, shared=SHARED, running=sorted(running_games()))
             return self.send(job)
         if url.path == '/api/versions':
             if not NAME.match(q.get('pkg', '')) or '-' not in q['pkg']: return self.send({'error': 'not a Thunderstore package'})
-            try: return self.send({'versions': versions(q['pkg'], q.get('game', ''))})
+            try: return self.send({'versions': versions(q['pkg'], g)})
             except Exception as error: return self.send({'error': f'Could not load versions ({error}). Thunderstore may be rate limiting; try again in a minute.'})
         if url.path == '/api/icon':
-            base = profile_dir(q.get('game', ''), q.get('profile', ''))
+            base = profile_dir(g, p)
             icon = base / 'packages' / q.get('pkg', '') / 'icon.png' if base and NAME.match(q.get('pkg', '')) else None
             return self.send(icon.read_bytes(), 'image/png') if icon and icon.is_file() else self.send(b'', 'image/png', 404)
         if url.path == '/api/log':
@@ -285,7 +326,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send({'output': re.sub(r'\x1b\[[0-9;]*m', '', r.stdout + r.stderr)})
             except subprocess.TimeoutExpired:
                 return self.send({'output': 'Took longer than 4 minutes. Run tools/metalport check in a terminal.'})
-        if not profile_dir(game, profile): return self.send({'error': 'unknown game or profile'})
+        base = base_dir(game)
+        if not base: return self.send({'error': 'unknown game'})
+        if self.path == '/api/import':
+            name, code = str(b.get('name', '')), str(b.get('code', '')).strip()
+            if not NAME.match(name) or name == 'default' or (base / 'profiles' / name).exists(): return self.send({'error': 'Pick a new name: letters, digits, dot, dash or underscore.'})
+            if not CODE.fullmatch(code): return self.send({'error': 'That does not look like a modpack code.'})
+            return self.send({'ok': start_job(f'Importing {name}', mp(game, 'default', 'import', name, code))})
+        if not profile_dir(game, profile): return self.send({'error': 'unknown modpack'})
+        if self.path == '/api/duplicate':
+            name = str(b.get('name', '')); dst = base / 'profiles' / name
+            if not NAME.match(name) or name == 'default' or dst.exists(): return self.send({'error': 'Pick a new name: letters, digits, dot, dash or underscore.'})
+            def tidy(_):
+                for junk in ('Player.log', 'Player.prev.log', 'Player.log.warmup', '.mp-share-code.json'): (dst / junk).unlink(missing_ok=True)
+            return self.send({'ok': start_job(f'Duplicating {profile}', ['cp', '-cR', str(profile_dir(game, profile)), str(dst)], tidy)})
+        if self.path == '/api/share':
+            def keep(out):
+                m = CODE.search(out)
+                if m: SHARED[f'{game}/{profile}'] = m.group(0)
+            return self.send({'ok': start_job(f'Sharing {profile}', mp(game, profile, 'share'), keep)})
         if self.path == '/api/launch':
             if game in running_games(): return self.send({'error': 'Already running'})
             return self.send({'ok': start_job('Launching', mp(game, profile, 'play', profile))})
