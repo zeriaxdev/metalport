@@ -27,7 +27,7 @@
  /* table columns, shared by the header and every row so they always line up */
  --cols:24px 36px minmax(0,1fr) 64px 70px 34px;
 }
-*{box-sizing:border-box}
+*,::before,::after{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;overflow:hidden;background:linear-gradient(#8c97b0,#6f7a95);font:11px/1.35 var(--font);letter-spacing:normal;color:var(--ink)}
 a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
@@ -99,7 +99,7 @@ a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
 .line{padding:6px 10px;border-bottom:1px solid #e3e8f1}.empty{padding:26px;text-align:center;color:var(--ink3)}
 
 /* compact on/off switch (the 2008 slider) */
-.sw{position:relative;width:48px;height:19px;padding:0 7px;border:1px solid #2f7a45;border-radius:10px;font:bold 9px var(--font);letter-spacing:.04em;color:#fff;text-align:left;text-shadow:0 -1px 0 #1b5a31;background:var(--g-btn-go);box-shadow:var(--recess);cursor:default}
+.sw{position:relative;display:block;width:48px;height:19px;line-height:17px;padding:0 6px;border:1px solid #2f7a45;border-radius:10px;font:bold 9px var(--font);letter-spacing:.04em;color:#fff;text-align:left;text-shadow:0 -1px 0 #1b5a31;background:var(--g-btn-go);box-shadow:var(--recess);cursor:default}
 .sw::after{content:"";position:absolute;top:0;right:0;width:17px;height:17px;border:1px solid #5d6a89;border-radius:50%;background:linear-gradient(#fff,#e3e8f2 55%,#c9d2e4);box-shadow:var(--hl),0 1px 1px #1b2b4a59}
 .sw.off{border-color:#6c7894;text-align:right;color:var(--ink3);text-shadow:0 1px 0 #ffffffb0;background:linear-gradient(#c3cbdb,#dfe4ee)}
 .sw.off::after{right:auto;left:0}
