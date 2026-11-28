@@ -33,3 +33,9 @@ Because the built app contains these components, **do not share it**.
 
 Unity is a trademark of Unity Technologies. Steam and Valve are trademarks of Valve Corporation. Discord is a trademark of Discord Inc.
 Game names belong to their respective owners. This project is not affiliated with or endorsed by any of them.
+
+## Bundled artwork
+
+| Component | Used by | License | Source |
+|---|---|---|---|
+| Crystal Clear icons by Everaldo Coelho (13 unmodified 16 px PNGs, copied from the `crystal-clear-icons-by-everaldo-coelho` set) | `tools/dashboard_ui/icons/`: icons in the dashboard | GNU LGPL | https://www.softicons.com/system-icons/crystal-clear-icons-by-everaldo-coelho (author: http://www.everaldo.com/) |

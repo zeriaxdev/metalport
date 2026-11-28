@@ -6,7 +6,7 @@
 Replace `logo.svg`. It is shown at 44x36 px in the header and used as the browser-tab icon. Any SVG works; keep it readable at 16 px.
 
 ## Icons
-Drop files into `icons/`. The file name is the icon name; `.svg`, `.png` or `.gif`. Nothing is drawn for a name that has no file (a few use a text mark: star, plus, check, gear).
+Drop files into `icons/`. The bundled set is [Crystal Clear](https://www.softicons.com/system-icons/crystal-clear-icons-by-everaldo-coelho) by Everaldo Coelho (LGPL; unmodified 16 px PNGs, listed in `THIRD-PARTY-NOTICES.md`). The file name is the icon name; `.svg`, `.png` or `.gif`. Nothing is drawn for a name that has no file (star, plus, check and gear fall back to a text mark). Use 16 px images.
 
 | Name | Where | Shown at |
 |---|---|---|
