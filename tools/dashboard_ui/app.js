@@ -1,4 +1,4 @@
-const S={games:[],game:'',profile:'',page:'mods',tab:'mods',filter:'all',sort:'name',sel:null,mods:[],out:{},q:'',running:[],icons:{},def:null,probs:[],det:{},shared:{},job:{id:0},loaded:'',after:null,key:''};
+const S={games:[],game:'',profile:'',page:'mods',tab:'mods',filter:'all',sort:'name',sel:null,mods:[],out:{},q:'',running:[],checked:new Set(),icons:{},def:null,probs:[],det:{},shared:{},job:{id:0},loaded:'',after:null,key:''};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const FB={star:'★',plus:'+',check:'✓',gear:'▾'};   // plain-text stand-ins until a file for that name is in tools/dashboard_ui/icons/
@@ -19,7 +19,7 @@ function parse(){const raw=location.hash.replace(/^#\/?/,''),[path,qs='']=raw.sp
  if(S.page=='profiles'&&p[1])S.game=p[1]}
 async function route(){parse();if(!S.games.length)return;if(!G())S.game=S.games[0].game;
  const g=G();if(!g.profiles.some(p=>p.name==S.profile))S.profile=(S.def&&S.def.game==g.game&&S.def.profile)||g.recent||(g.profiles[0]||{}).name||'default';
- const key=S.game+'/'+S.profile;if(S.loaded!==key){S.loaded=key;S.out={};S.q='';$('q').value='';await loadMods()}
+ const key=S.game+'/'+S.profile;if(S.loaded!==key){S.loaded=key;S.checked.clear();S.out={};S.q='';$('q').value='';await loadMods()}
  if(S.sel&&!S.mods.some(x=>x.id==S.sel))S.sel=null;if(S.sel)loadDetails();render()}
 async function boot(){const d=await api('/api/games');S.games=d.games;S.running=d.running;S.def=(await api('/api/settings')).default||null;S.icons=await api('/api/icons');
  if(!location.hash){if(S.def)S.game=S.def.game,S.profile=S.def.profile;history.replaceState(null,'',hMods(S.game||(S.games[0]||{}).game||'repo',S.profile||'',  'mods',null))}await route()}
@@ -48,12 +48,12 @@ function modsPage(){const run=S.running.includes(S.game),on=S.mods.filter(m=>m.e
  if(S.tab=='problems'){$('mid').innerHTML=head+`<div class=rows>${S.probs.map(x=>`<div class=line><span class=warn>${x.count}×</span> ${esc(x.meaning)} ${x.sample?`<span class=chip>${esc(x.sample)}</span>`:''}<div class=dim>${esc(x.action)}</div></div>`).join('')||'<div class=empty>No known problems in the logs</div>'}</div>`;return}
  if(S.tab=='deps'){$('mid').innerHTML=head+`<div class=rows>${miss.map(([m,d])=>`<div class=line>${esc(m)} needs <span class=chip>${esc(d)}</span> <button class="btn sm" onclick="addRef('${esc(d)}')">Install</button></div>`).join('')||'<div class=empty>Every mod has what it needs</div>'}</div>`;return}
  const l=visible();
- $('mid').innerHTML=head+`<div class=bar><button class="btn pri" onclick=addBox()>${ic('downloads',16)} Install mod…</button><button class=btn onclick=checkUpdates()>Check updates</button><span class=sp></span><span class=dim>Sort by</span><select onchange="S.sort=this.value;keep(mid)">${[['name','Name'],['version','Version'],['status','Status']].map(([k,t])=>`<option value=${k} ${S.sort==k?'selected':''}>${t}</option>`).join('')}</select></div>
-  <div class=table><div class=th><span></span><span></span><span>Name</span><span class=r>Version</span><span>Status</span><span></span></div><div class=rows>${l.map(m=>`<div class="row ${m.enabled?'':'off'} ${S.sel==m.id?'sel':''}" onclick="nav(hMods(S.game,S.profile,S.tab,'${m.id}'))">
-   <div><input type=checkbox class=aq title="${m.enabled?'Turn off':'Turn on'}" ${m.enabled?'checked':''} ${run?'disabled':''} onclick="event.stopPropagation();doMod('${m.enabled?'disable':'enable'}','${m.id}')"></div>
+ $('mid').innerHTML=head+`<div class=bar><button class="btn pri" onclick=addBox()>${ic('downloads',16)} Install mod…</button><button class=btn onclick=checkUpdates()>Check updates</button>${S.checked.size?`<span class=bulk><b>${S.checked.size} selected</b><button class="btn sm" ${run?'disabled':''} onclick="bulk('enable')">Turn on</button><button class="btn sm" ${run?'disabled':''} onclick="bulk('disable')">Turn off</button><a class=lk onclick=clearSel()>Clear</a></span>`:''}<span class=sp></span><span class=dim>Sort by</span><select onchange="S.sort=this.value;keep(mid)">${[['name','Name'],['version','Version'],['status','Status']].map(([k,t])=>`<option value=${k} ${S.sort==k?'selected':''}>${t}</option>`).join('')}</select></div>
+  <div class=table><div class=th><span><input type=checkbox class=aq title="Select all shown" ${l.length&&l.every(m=>S.checked.has(m.id))?'checked':''} onclick="pickAll(this.checked)"></span><span></span><span>Name</span><span class=r>Version</span><span>Status</span><span></span></div><div class=rows>${l.map(m=>`<div class="row ${m.enabled?'':'off'} ${S.sel==m.id?'sel':''} ${S.checked.has(m.id)?'chk':''}" onclick="nav(hMods(S.game,S.profile,S.tab,'${m.id}'))">
+   <div><input type=checkbox class=aq title="Select" ${S.checked.has(m.id)?'checked':''} onclick="event.stopPropagation();pickRow('${m.id}')"></div>
    <div class=ico>${m.icon?`<img class=mi width=32 height=32 loading=lazy src="${icon(m)}">`:'<div class=ph2></div>'}</div>
    <div class=m><div class=t><b>${esc(m.name)}</b> <span class=by>by ${esc(m.author)}</span>${S.out[m.id]?`<span class=up>UPDATE ${esc(S.out[m.id])}</span>`:''}</div><div class=d>${esc(m.desc)}</div></div>
-   <span class=ver>${esc(m.version)}</span><span class="st ${m.enabled?'':'off'}">${m.enabled?'Enabled':'Disabled'}</span>
+   <span class=ver>${esc(m.version)}</span><div><button class="sw ${m.enabled?'':'off'}" ${run?'disabled':''} title="${m.enabled?'Turn off':'Turn on'}" onclick="event.stopPropagation();doMod('${m.enabled?'disable':'enable'}','${m.id}')">${m.enabled?'ON':'OFF'}</button></div>
    <div><button class="btn sq" title="More" onclick="event.stopPropagation();gear(event,'${m.id}')">${ic('gear',16)}</button></div></div>`).join('')||'<div class=empty>Nothing here</div>'}</div></div>`}
 function right(){const g=G();if(!g||!(S.page=='mods'||S.page=='profiles')){$('right').innerHTML='';return}
  const m=S.page=='mods'?S.mods.find(x=>x.id==S.sel):null,P=(k,v)=>`<div class=prop><b>${k}</b><span>${v}</span></div>`;
@@ -74,6 +74,10 @@ async function showLog(p){const t=await fetch('/api/log?path='+encodeURIComponen
 async function toolsPage(){const d=await api('/api/backups');if(S.page!='tools')return;$('mid').innerHTML=`<div class=card><h2>Tools</h2></div><div class=bar><b>Compatibility check</b><input id=target placeholder="Steam app ID or a Windows game folder"><button class="btn pri" onclick=runCheck()>Check</button></div><pre id=co style="display:none;margin:8px"></pre><div class=ph style="margin-top:10px">${ic('folder',16)}<span>Backups</span></div><div class=rows style="max-height:30vh;flex:none">${d.backups.map(b=>`<div class=line>${esc(b.name)} <span class=dim>${ago(b.mtime)}</span></div>`).join('')||'<div class=empty>No backups yet</div>'}</div>`}
 async function runCheck(){const o=$('co');o.style.display='block';o.textContent='checking…';const r=await post('/api/check',{target:$('target').value});o.textContent=r.output}
 /* ---- actions ---- */
+function pickRow(id){S.checked.has(id)?S.checked.delete(id):S.checked.add(id);keep(mid)}
+function pickAll(on){visible().forEach(m=>on?S.checked.add(m.id):S.checked.delete(m.id));keep(mid)}
+function clearSel(){S.checked.clear();keep(mid)}
+async function bulk(action){const pkgs=[...S.checked];const r=await post('/api/bulk',{game:S.game,profile:S.profile,action,pkgs});if(r.error){alert(r.error);return}S.checked.clear();pollJob()}
 function modal(html){$('mbox').innerHTML=html;$('modal').style.display='flex'}function closeModal(){$('modal').style.display='none'}
 function gear(ev,id){const m=S.mods.find(x=>x.id==id),p=$('pop');p.innerHTML=`${m.online?`<div onclick="pick('versions','${id}')">Choose version…</div>`:''}${S.out[id]?`<div onclick="pick('update','${id}')">Update to ${esc(S.out[id])}</div>`:''}<div onclick="pick('${m.enabled?'disable':'enable'}','${id}')">${m.enabled?'Turn off':'Turn on'}</div>`;
  const z=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z'))||1,r=ev.currentTarget.getBoundingClientRect(),w=$('wrap').getBoundingClientRect();

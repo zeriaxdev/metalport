@@ -51,3 +51,15 @@ class UiFiles(unittest.TestCase):
         html = (dashboard.UI / 'index.html').read_text()
         for ref in re.findall(r'(?:href|src)="/ui/([^"]+)"', html):
             self.assertIn(ref, dashboard.TYPES)
+
+
+class StartJob(unittest.TestCase):
+    def test_runs_several_commands_in_order_and_stops_at_the_first_failure(self):
+        import time
+        def run(commands):
+            self.assertTrue(dashboard.start_job('t', commands))
+            while dashboard.JOB['state'] == 'running': time.sleep(0.02)
+            return dashboard.JOB['state'], dashboard.JOB['output']
+        self.assertEqual(run([['echo', 'a'], ['echo', 'b']]), ('done', 'a\nb\n'))
+        state, out = run([['echo', 'a'], ['false'], ['echo', 'never']])
+        self.assertEqual(state, 'failed'); self.assertNotIn('never', out)

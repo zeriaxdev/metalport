@@ -171,8 +171,11 @@ def start_job(label, argv, after=None):
 
     def work():
         try:
-            r = subprocess.run(argv, capture_output=True, text=True, timeout=1800, cwd=ROOT)
-            out = re.sub(r'\x1b\[[0-9;]*m', '', r.stdout + r.stderr); ok = r.returncode == 0
+            out = ''
+            for cmd in (argv if argv and isinstance(argv[0], list) else [argv]):      # one command, or several run in order until one fails
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, cwd=ROOT)
+                out += re.sub(r'\x1b\[[0-9;]*m', '', r.stdout + r.stderr); ok = r.returncode == 0
+                if not ok: break
             if ok and after: after(out)
         except Exception as error:
             out, ok = str(error), False
@@ -333,6 +336,10 @@ class Handler(BaseHTTPRequestHandler):
             parsed = parse_ref(str(b.get('text', '')))
             if not parsed: return self.send({'error': 'Paste Author-Name, a thunderstore.io mod link, or an Install with App link.'})
             return self.send({'ok': start_job(f'Adding {parsed[0]}', mp(game, profile, 'add', parsed[0]))})
+        if self.path == '/api/bulk':
+            action, pkgs = b.get('action'), b.get('pkgs')
+            if action not in ('enable', 'disable') or not isinstance(pkgs, list) or not 0 < len(pkgs) <= 200 or not all(isinstance(p, str) and NAME.match(p) for p in pkgs): return self.send({'error': 'bad request'})
+            return self.send({'ok': start_job(f'{action.capitalize()} {len(pkgs)} mods', [mp(game, profile, action, p) for p in pkgs])})
         if self.path == '/api/mod':
             action, pkg, version = b.get('action'), b.get('pkg', ''), b.get('version') or ''
             if action not in ('enable', 'disable', 'update') or not NAME.match(pkg) or (version and not re.match(r'^[0-9][0-9A-Za-z.+-]*$', version)): return self.send({'error': 'bad request'})
