@@ -110,7 +110,7 @@ def mods(game, profile):
     if not path or not (path / 'packages').is_dir(): return []
     out = []
     for pkg in sorted((path / 'packages').iterdir(), key=lambda p: p.name.lower()):
-        try: m = json.load(open(pkg / 'manifest.json'))
+        try: m = json.load(open(pkg / 'manifest.json', encoding='utf-8-sig'))        # some manifests start with a byte-order mark
         except (OSError, ValueError): continue
         author = m.get('namespace') or (pkg.name.split('-')[0] if '-' in pkg.name else '')        # some manifests lack "namespace"; the folder is Author-Name
         deps = [re.sub(r'-\d+(\.\d+)*$', '', d) for d in m.get('dependencies', []) if isinstance(d, str)]
@@ -223,15 +223,16 @@ def install_url(url):
 
 PAGE = r"""<!doctype html><meta charset=utf-8><title>metalport</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(#6c7385,#9aa3b8 380px,#9aa3b8);font:11.5px/1.3 Tahoma,Verdana,Arial,sans-serif;color:#1f2740}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;overflow:hidden;background:#8e97ad;font:11.5px/1.3 Tahoma,Verdana,Arial,sans-serif;color:#1f2740}
 a,.lk{color:#2a55a8;cursor:pointer;text-decoration:none}a:hover,.lk:hover{text-decoration:underline}
-#wrap{width:1080px;max-width:100%;margin:0 auto;background:#dfe4ee;box-shadow:0 0 22px #0007;min-height:100vh}
+#wrap{width:1080px;max-width:100%;margin:0 auto;background:#dfe4ee;box-shadow:0 0 22px #0007;height:100vh;display:flex;flex-direction:column}
+#status{flex:none;height:22px;display:flex;gap:16px;align-items:center;padding:0 12px;background:linear-gradient(#cfd6e8,#aab4cf);border-top:1px solid #7f8db3;box-shadow:inset 0 1px 0 #fff8;color:#33405f;font-size:10.5px}#status b{color:#1f2d55}
 #head{height:70px;background:linear-gradient(#f5f8fd,#bcc7e0);border-bottom:1px solid #7f8db3;box-shadow:inset 0 -1px 0 #fff8;display:flex;align-items:center;padding:0 18px;gap:16px}
 .logo{font:italic 900 30px/1 'Arial Black',Arial,sans-serif;color:#2a3a6a;text-shadow:1px 1px 0 #fff,2px 2px 3px #0003;letter-spacing:-1px}.logo b{color:#4a74c8}.tag{color:#5a6788;font-size:10px;margin-top:16px}
 .sp{flex:1}#head input{border:1px solid #7f8db3;border-radius:3px;padding:4px 7px;width:210px;background:#fff;box-shadow:inset 0 1px 2px #0002;font:inherit}
 #games{display:flex;background:linear-gradient(#fff,#cfd6e8);border-bottom:1px solid #8793b5;box-shadow:0 1px 0 #fff8}#games div{padding:7px 22px;font:bold 12px Tahoma,Arial;color:#2a3a6a;border-right:1px solid #aab3cc;cursor:pointer}
 #games div.on{background:linear-gradient(#7390cc,#3b5a9f 50%,#2f4f96 52%,#3f60a6);color:#fff;text-shadow:0 1px 0 #0006;box-shadow:inset 0 1px 0 #fff4}#games div i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#9aa3bd;margin-right:6px}#games div i.run{background:#2fbf71;box-shadow:0 0 5px #2fbf71}
-#cols{display:flex;gap:10px;padding:10px}#left{width:186px;flex:none}#mid{flex:1;min-width:0}#right{width:262px;flex:none}
+#cols{display:flex;gap:10px;padding:10px;flex:1;min-height:0}#left{width:186px;flex:none;overflow:auto}#mid{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}#right{width:262px;flex:none;overflow:auto}
 .ph{background:linear-gradient(#a5adc0,#707a92 50%,#656f88 52%,#76809a);color:#fff;font:bold 10px Tahoma,Arial;letter-spacing:.08em;text-transform:uppercase;padding:4px 9px;border-radius:3px 3px 0 0;text-shadow:0 1px 0 #0005;box-shadow:inset 0 1px 0 #fff3}
 .pl{background:#f3f5fa;border:1px solid #b4bdd4;border-top:0;margin-bottom:10px;box-shadow:inset 0 1px 2px #0001}.pl div{padding:4px 9px;border-bottom:1px solid #dfe3ee;cursor:pointer;display:flex;justify-content:space-between;gap:6px}.pl div:hover{background:#e5eaf6}.pl div.on{background:linear-gradient(#dbe5f8,#c4d3f0);font-weight:bold}.pl small{color:#74809c}
 .btn{font:bold 10.5px Tahoma,Arial;color:#26365e;background:linear-gradient(#fff,#eef1f8 48%,#d4dbeb 52%,#e8ecf5);border:1px solid #7a86a3;border-radius:4px;padding:4px 10px;cursor:pointer;text-shadow:0 1px 0 #fff;box-shadow:inset 0 1px 0 #fff,0 1px 1px #0002}.btn:hover{border-color:#4a5a86}.btn:active{background:linear-gradient(#d4dbeb,#e8ecf5)}
@@ -240,7 +241,7 @@ a,.lk{color:#2a55a8;cursor:pointer;text-decoration:none}a:hover,.lk:hover{text-d
 #banner{height:22px;margin:0;padding:3px 12px;font-size:11px;background:#fff3cd;color:#7a5b00;border-left:1px solid #aab3cc;border-right:1px solid #aab3cc;visibility:hidden}#banner.on{visibility:visible}
 .tabs{display:flex;background:#c3cbe0;border:1px solid #aab3cc;border-bottom:0;padding:5px 6px 0;gap:2px}.tabs span{padding:4px 14px;font:bold 11px Tahoma,Arial;color:#fff;background:linear-gradient(#b3bace,#8a93ac);border-radius:5px 5px 0 0;cursor:pointer;text-shadow:0 1px 0 #0004;box-shadow:inset 0 1px 0 #fff4}
 .tabs span.on{background:linear-gradient(#7595d4,#3f60a6)}.bar{display:flex;gap:6px;align-items:center;padding:6px 8px;background:#edf0f7;border:1px solid #aab3cc;border-top:0}.bar input{flex:1;border:1px solid #8a96b6;border-radius:3px;padding:3px 7px;font:inherit;box-shadow:inset 0 1px 2px #0002}
-.rows{background:#fff;border:1px solid #aab3cc;border-top:0;min-height:380px}.row{display:flex;gap:9px;align-items:center;padding:5px 8px;border-bottom:1px solid #dbe0ec;cursor:pointer;height:54px}.row:nth-child(even){background:#f4f6fb}.row:hover{background:#e4eaf8}.row.sel{background:#d3def5}.row.off{opacity:.55}
+.rows{background:#fff;border:1px solid #aab3cc;border-top:0;flex:1;min-height:0;overflow:auto}.row{display:flex;gap:9px;align-items:center;padding:5px 8px;border-bottom:1px solid #dbe0ec;cursor:pointer;height:54px}.row:nth-child(even){background:#f4f6fb}.row:hover{background:#e4eaf8}.row.sel{background:#d3def5}.row.off{opacity:.55}
 .row img,.ph2{width:40px;height:40px;flex:none;border:1px solid #aab3cc;background:#dbe0ec;object-fit:cover}.row .m{flex:1;min-width:0}.row b{color:#2a55a8;font-size:12px}.row .d{color:#3c4560;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .by{color:#8790a6;font-size:10px}
 .tag2{font:bold 9px Tahoma,Arial;color:#fff;border-radius:3px;padding:1px 5px;margin-left:6px;vertical-align:1px}.tag2.u{background:#4a74c8}.tag2.o{background:#8790a6}.ver{color:#66738f;font-size:10.5px;min-width:44px;text-align:right}
 .box{background:#f3f5fa;border:1px solid #b4bdd4;border-top:0;padding:9px;margin-bottom:10px;min-height:120px}.box h3{margin:0 0 3px;font:bold 14px Tahoma,Arial;color:#26365e}.box img{width:72px;height:72px;float:left;margin:0 9px 5px 0;border:1px solid #aab3cc}.box p{margin:4px 0}.box .k{color:#66738f;font-size:10px;text-transform:uppercase;margin-top:9px}
@@ -252,7 +253,7 @@ a,.lk{color:#2a55a8;cursor:pointer;text-decoration:none}a:hover,.lk:hover{text-d
 </style>
 <div id=wrap>
 <div id=head><div class=logo>metal<b>port</b></div><div class=tag>native mac ports</div><div class=sp></div><input id=q placeholder="Search mods" oninput="S.q=this.value;mid()"></div>
-<div id=games></div><div id=cols><div id=left></div><div id=mid></div><div id=right></div></div></div>
+<div id=games></div><div id=cols><div id=left></div><div id=mid></div><div id=right></div></div><div id=status></div></div>
 <div id=job></div><div id=modal onclick="if(event.target==this)this.style.display='none'"><div id=mbox></div></div>
 <script>
 const S={games:[],game:null,profile:null,page:'pack',tab:'mods',mods:[],sel:null,out:{},q:'',running:[],job:{id:0},shared:{},probs:[],readme:'',def:null};
@@ -262,19 +263,20 @@ const ago=t=>{const s=Math.round(Date.now()/1000-t);return s<90?s+' s ago':s<540
 const api=p=>fetch(p).then(r=>r.json());
 const post=(p,b)=>fetch(p,{method:'POST',headers:{'X-MP':'1'},body:JSON.stringify(b)}).then(r=>r.json());
 const G=()=>S.games.find(x=>x.game==S.game);const icon=m=>`/api/icon?game=${S.game}&profile=${encodeURIComponent(S.profile)}&pkg=${encodeURIComponent(m.id)}`;
-const keep=fn=>{const y=scrollY;fn();scrollTo(0,y)};                               // redraw without jumping the page
+const keep=fn=>{const r=document.querySelector('.rows'),t=r?r.scrollTop:0;fn();const r2=document.querySelector('.rows');if(r2)r2.scrollTop=t};   // redraw without moving the list
 const isDef=(g,p)=>S.def&&S.def.game==g&&S.def.profile==p;
 async function boot(pick){const d=await api('/api/games');S.games=d.games;S.running=d.running;S.def=(await api('/api/settings')).default||null;
  if(!S.game||!G()){const g=(S.def&&S.games.find(x=>x.game==S.def.game))||S.games[0];if(!g)return;S.game=g.game;S.profile=(S.def&&S.def.game==g.game&&S.def.profile)||g.recent||g.profiles[0].name}
  if(pick)S.profile=pick;await loadMods(true)}
 async function loadMods(reset){const [m,p]=await Promise.all([api(`/api/mods?game=${S.game}&profile=${encodeURIComponent(S.profile)}`),api(`/api/problems?game=${S.game}&profile=${encodeURIComponent(S.profile)}`)]);
  S.mods=m.mods;S.probs=p.problems;if(reset||!S.mods.some(x=>x.id==S.sel))S.sel=null;keep(all)}
-function all(){bar();left();mid();right()}
+function all(){bar();left();mid();right();status()}
+function status(){const g=G();if(!g)return;const run=S.running.includes(g.game);$('status').innerHTML=`<span>${run?'🟢':'⚪'} <b>${esc(g.title)}</b> ${esc(g.version||'')} ${run?'running':'stopped'}</span><span>★ Default: <b>${S.def?esc(S.def.game=='repo'?'R.E.P.O.':'Lethal Company')+' / '+esc(S.def.profile):'none (press ★ on a modpack)'}</b></span><span style="margin-left:auto">${S.mods.length} mods in this modpack</span>`}
 function bar(){$('games').innerHTML=S.games.map(g=>`<div class="${g.game==S.game?'on':''}" onclick="swGame('${g.game}')"><i class="${S.running.includes(g.game)?'run':''}"></i>${esc(g.title)}</div>`).join('')}
 function swGame(g){S.game=g;S.profile=(S.def&&S.def.game==g&&S.def.profile)||G().recent||G().profiles[0].name;S.page='pack';S.out={};loadMods(true)}
 function left(){const g=G();if(!g)return;
- $('left').innerHTML=`<div class=ph>Modpacks</div><div class=pl>${g.profiles.map(p=>`<div class="${S.page=='pack'&&p.name==S.profile?'on':''}" onclick="selPack('${esc(p.name)}')"><span>${isDef(g.game,p.name)?'★ ':''}${esc(p.name)}</span><small>${p.count}</small></div>`).join('')}<div style="justify-content:flex-start;background:#eaedf5"><button class="btn sm" onclick="importBox()">Import code</button></div></div>
- <div class=ph>Tools</div><div class=pl>${[['check','Compatibility check'],['logs','Logs'],['backups','Backups']].map(([k,l])=>`<div class="${S.page==k?'on':''}" onclick="S.page='${k}';all()">${l}</div>`).join('')}</div>`}
+ $('left').innerHTML=`<div class=ph>▤ Modpacks</div><div class=pl>${g.profiles.map(p=>`<div class="${S.page=='pack'&&p.name==S.profile?'on':''}" onclick="selPack('${esc(p.name)}')"><span>${isDef(g.game,p.name)?'★ ':''}${esc(p.name)}</span><small>${p.count}</small></div>`).join('')}<div style="justify-content:flex-start;background:#eaedf5"><button class="btn sm" onclick="importBox()">Import code</button></div></div>
+ <div class=ph>⚙ Tools</div><div class=pl>${[['check','Compatibility check'],['logs','Logs'],['backups','Backups']].map(([k,l])=>`<div class="${S.page==k?'on':''}" onclick="S.page='${k}';all()">${l}</div>`).join('')}</div>`}
 function selPack(n){S.page='pack';S.profile=n;S.tab='mods';S.out={};S.q='';$('q').value='';loadMods(true)}
 function mid(){const run=S.running.includes(S.game);$('q').style.display=S.page=='pack'?'':'none';
  if(S.page=='check')return tool('Compatibility check','<div class=bar style="border-top:1px solid #aab3cc"><input id=target placeholder="Steam app ID or a Windows game folder"><button class="btn pri" onclick=runCheck()>Check</button></div><pre id=co style="display:none;margin:8px"></pre>');
@@ -312,7 +314,7 @@ async function loadReadme(){S.readme='';if(!S.sel)return;const d=await api(`/api
 function modal(html){$('mbox').innerHTML=html;$('modal').style.display='flex'}const close=()=>$('modal').style.display='none';
 async function doMod(action,pkg,version){const r=await post('/api/mod',{game:S.game,profile:S.profile,action,pkg,version});if(r.error){alert(r.error);return}pollJob()}
 async function addMod(){const t=$('addbox').value.trim();if(!t)return;const r=await post('/api/add',{game:S.game,profile:S.profile,text:t});if(r.error){alert(r.error);return}$('addbox').value='';pollJob()}
-async function setDefault(){await post('/api/default',{game:S.game,profile:S.profile});S.def={game:S.game,profile:S.profile};keep(()=>{left();mid()})}
+async function setDefault(){await post('/api/default',{game:S.game,profile:S.profile});S.def={game:S.game,profile:S.profile};keep(()=>{left();mid();status()})}
 async function versions(pkg){modal('<div class=dim>Loading versions…</div>');const r=await api('/api/versions?game='+S.game+'&pkg='+encodeURIComponent(pkg));if(r.error){modal(`<div class=warn>${esc(r.error)}</div><p><button class=btn onclick=close()>Close</button></p>`);return}
  const cur=S.mods.find(x=>x.id==pkg).version;modal(`<h3>${esc(pkg)}</h3><div class=dim>installed ${esc(cur)}</div><select id=vs>${r.versions.map(v=>`<option ${v==cur?'selected':''}>${v}</option>`).join('')}</select><button class="btn pri" onclick="close();doMod('update','${pkg}',$('vs').value)">Install this version</button> <button class=btn onclick=close()>Cancel</button>`)}
 function dupBox(){modal(`<h3>Duplicate “${esc(S.profile)}”</h3><div class=dim>Makes a copy you can change without touching this one.</div><input id=nm placeholder="New modpack name" value="${esc(S.profile)}-copy"><button class="btn pri" onclick=dup()>Duplicate</button> <button class=btn onclick=close()>Cancel</button>`)}
@@ -327,7 +329,7 @@ let timer;async function pollJob(){const j=await api('/api/job');const el=$('job
  if(j.state=='idle'){el.style.display='none';return}
  el.style.display='block';el.innerHTML=`<b>${j.state=='running'?'⏳ ':j.state=='done'?'✓ ':'✗ '}${esc(j.label)}</b>${j.output?`<pre>${esc(j.output)}</pre>`:''}${j.state!='running'?`<div style="text-align:right;margin-top:4px"><a class=lk onclick="$('job').style.display='none'">dismiss</a></div>`:''}`;
  if(j.state=='running'){clearTimeout(timer);timer=setTimeout(pollJob,1200)}else if(j.id!=S.job.id){S.job=j;const n=S.after;S.after=null;if(n)await boot(n);else await loadMods(false)}}
-boot();let lastRun='';setInterval(async()=>{const d=await api('/api/games');const key=d.running.join();if(key!==lastRun){lastRun=key;S.running=d.running;keep(()=>{bar();if(S.page=='pack')mid()})}},8000);
+boot();let lastRun='';setInterval(async()=>{const d=await api('/api/games');const key=d.running.join();if(key!==lastRun){lastRun=key;S.running=d.running;keep(()=>{bar();if(S.page=='pack')mid();status()})}},8000);
 </script>"""
 
 
