@@ -234,7 +234,13 @@ def install_url(url):
 
 
 UI = ROOT / 'tools/dashboard_ui'
-TYPES = {'index.html': 'text/html', 'style.css': 'text/css', 'app.js': 'text/javascript'}   # the only files the page may fetch
+TYPES = {'index.html': 'text/html', 'style.css': 'text/css', 'app.js': 'text/javascript', 'logo.svg': 'image/svg+xml'}   # the only fixed files the page may fetch; icons/ files are listed below
+ICON_TYPES = {'.png': 'image/png', '.svg': 'image/svg+xml', '.gif': 'image/gif'}
+
+
+def icons():
+    """{name: file} for every icon file dropped in tools/dashboard_ui/icons/ (mods.png, star.svg, ...)."""
+    return {p.stem: p.name for p in sorted((UI / 'icons').glob('*')) if p.suffix in ICON_TYPES and re.fullmatch(r'[a-z0-9-]+', p.stem)}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -254,7 +260,11 @@ class Handler(BaseHTTPRequestHandler):
         g, p = q.get('game', ''), q.get('profile', '')
         if url.path == '/' or url.path.startswith('/ui/'):
             name = 'index.html' if url.path == '/' else url.path[4:]
+            if name.startswith('icons/'):
+                file = name[6:]; found = file in icons().values()
+                return self.send((UI / 'icons' / file).read_bytes(), ICON_TYPES[Path(file).suffix]) if found else self.send({'error': 'not found'}, code=404)
             return self.send((UI / name).read_bytes(), TYPES[name]) if name in TYPES else self.send({'error': 'not found'}, code=404)
+        if url.path == '/api/icons': return self.send(icons())
         if url.path == '/api/games': return self.send({'games': profiles(), 'running': sorted(running_games())})
         if url.path == '/api/settings': return self.send(load_settings())
         if url.path == '/api/mods': return self.send({'mods': mods(g, p)})

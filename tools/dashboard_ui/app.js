@@ -1,7 +1,8 @@
-const S={games:[],game:'',profile:'',page:'mods',tab:'mods',filter:'all',sort:'name',sel:null,mods:[],out:{},q:'',running:[],def:null,probs:[],det:{},shared:{},job:{id:0},loaded:'',after:null,key:''};
+const S={games:[],game:'',profile:'',page:'mods',tab:'mods',filter:'all',sort:'name',sel:null,mods:[],out:{},q:'',running:[],icons:{},def:null,probs:[],det:{},shared:{},job:{id:0},loaded:'',after:null,key:''};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const ic=(n,s=16)=>`<svg class=ic width=${s} height=${s}><use href="#i-${n}"/></svg>`;
+const FB={star:'★',plus:'+',check:'✓',gear:'▾'};   // plain-text stand-ins until a file for that name is in tools/dashboard_ui/icons/
+const ic=(n,s=16)=>S.icons[n]?`<img class=ic width=${s} height=${s} alt="" src="/ui/icons/${S.icons[n]}">`:(FB[n]||'');
 const ago=t=>{const s=Math.round(Date.now()/1000-t);return s<90?s+' s ago':s<5400?Math.round(s/60)+' min ago':s<172800?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago'};
 const api=p=>fetch(p).then(r=>r.json());
 const post=(p,b)=>fetch(p,{method:'POST',headers:{'X-MP':'1'},body:JSON.stringify(b)}).then(r=>r.json());
@@ -20,26 +21,26 @@ async function route(){parse();if(!S.games.length)return;if(!G())S.game=S.games[
  const g=G();if(!g.profiles.some(p=>p.name==S.profile))S.profile=(S.def&&S.def.game==g.game&&S.def.profile)||g.recent||(g.profiles[0]||{}).name||'default';
  const key=S.game+'/'+S.profile;if(S.loaded!==key){S.loaded=key;S.out={};S.q='';$('q').value='';await loadMods()}
  if(S.sel&&!S.mods.some(x=>x.id==S.sel))S.sel=null;if(S.sel)loadDetails();render()}
-async function boot(){const d=await api('/api/games');S.games=d.games;S.running=d.running;S.def=(await api('/api/settings')).default||null;
+async function boot(){const d=await api('/api/games');S.games=d.games;S.running=d.running;S.def=(await api('/api/settings')).default||null;S.icons=await api('/api/icons');
  if(!location.hash){if(S.def)S.game=S.def.game,S.profile=S.def.profile;history.replaceState(null,'',hMods(S.game||(S.games[0]||{}).game||'repo',S.profile||'',  'mods',null))}await route()}
 async function loadMods(){const [m,p]=await Promise.all([api(`/api/mods?game=${S.game}&profile=${encodeURIComponent(S.profile)}`),api(`/api/problems?game=${S.game}&profile=${encodeURIComponent(S.profile)}`)]);S.mods=m.mods;S.probs=p.problems}
 async function loadDetails(){const id=S.sel;const d=await api(`/api/details?game=${S.game}&profile=${encodeURIComponent(S.profile)}&pkg=${encodeURIComponent(id)}`);S.det[id]=d;if(S.sel==id)keep(right)}
 window.addEventListener('hashchange',route);
 /* ---- render ---- */
 function render(){const k=[S.page,S.game,S.profile,S.tab].join(),same=k===S.key;S.key=k;const draw=()=>{nav_();$('cols').className=S.page=='mods'||S.page=='profiles'?'':'one';left();mid();right();status()};same?keep(draw):draw()}
-function nav_(){$('nav').innerHTML=[['mods','cube','Mods',hMods()],['downloads','dl','Downloads','#/downloads'],['profiles','gear','Profiles','#/profiles/'+S.game],['logs','chart','Logs','#/logs'],['tools','wrench','Tools','#/tools']].map(([k,i,l,h])=>`<a class="${S.page==k?'on':''}" href="${h}">${ic(i,18)}${l}</a>`).join('')}
+function nav_(){$('nav').innerHTML=[['mods','mods','Mods',hMods()],['downloads','downloads','Downloads','#/downloads'],['profiles','profiles','Profiles','#/profiles/'+S.game],['logs','logs','Logs','#/logs'],['tools','tools','Tools','#/tools']].map(([k,i,l,h])=>`<a class="${S.page==k?'on':''}" href="${h}">${ic(i,18)}${l}</a>`).join('')}
 function left(){const g=G();if(!g||!(S.page=='mods'||S.page=='profiles')){$('left').innerHTML='';return}
  const counts={all:S.mods.length,on:S.mods.filter(m=>m.enabled).length,off:S.mods.filter(m=>!m.enabled).length,lib:S.mods.filter(m=>S.mods.some(x=>x.deps.includes(m.id))).length,upd:Object.keys(S.out).length};
  $('left').innerHTML=`<div class=ph>${ic('people',18)}<span>Profiles</span><span class=sp></span><button class="btn sm sq" title="Import a modpack code" onclick=importBox()>${ic('plus',12)}</button></div><div class=pl>${g.profiles.map(p=>`<div class="${S.page=='mods'&&p.name==S.profile?'on':''}" onclick="nav(hMods('${g.game}','${esc(p.name)}','mods',null))"><span>${isDef(g.game,p.name)?ic('star',12)+' ':''}${esc(p.name)}</span><small>${p.count}</small></div>`).join('')}</div>
- ${S.page=='mods'?`<div class=ph>${ic('cube',18)}<span>Filter</span></div><div class=pl>${[['all','All Mods'],['on','Enabled'],['off','Disabled'],['lib','Libraries'],['upd','Updates']].map(([k,l])=>`<div class="${S.filter==k?'on':''}" onclick="S.filter='${k}';keep(()=>{left();mid()})"><span>${l}</span><small>${counts[k]}</small></div>`).join('')}</div>`:''}
- <div class=ph>${ic('game',18)}<span>Game</span></div><div class=box><select style="width:100%;margin-bottom:6px" onchange="nav(hMods(this.value,'','mods',null))">${S.games.map(x=>`<option value="${x.game}" ${x.game==S.game?'selected':''}>${esc(x.title)}</option>`).join('')}</select><b>${esc(g.title)}</b><div class=dim>${esc(g.version||'version unknown')} (macOS)</div><div class=dim style="word-break:break-all;margin-top:3px">${ic('folder',13)} ${esc(g.app)}</div></div>`}
+ ${S.page=='mods'?`<div class=ph>${ic('mods',18)}<span>Filter</span></div><div class=pl>${[['all','All Mods'],['on','Enabled'],['off','Disabled'],['lib','Libraries'],['upd','Updates']].map(([k,l])=>`<div class="${S.filter==k?'on':''}" onclick="S.filter='${k}';keep(()=>{left();mid()})"><span>${l}</span><small>${counts[k]}</small></div>`).join('')}</div>`:''}
+ <div class=ph>${ic('game',18)}<span>Game</span></div><div class=box><select style="width:100%;margin-bottom:6px" onchange="nav(hMods(this.value,'','mods',null))">${S.games.map(x=>`<option value="${x.game}" ${x.game==S.game?'selected':''}>${esc(x.title)}</option>`).join('')}</select><b>${esc(g.title)}</b><div class=dim>${esc(g.version||'version unknown')} (macOS)</div><div class=dim style="margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(g.app)}">${ic('folder',13)} ${esc(g.app)}</div></div>`}
 function mid(){$('q').style.visibility=S.page=='mods'?'visible':'hidden';({mods:modsPage,downloads:downloadsPage,profiles:profilesPage,logs:logsPage,tools:toolsPage})[S.page]()}
 function visible(){const q=S.q.toLowerCase();let l=S.mods.filter(m=>(m.name+m.author).toLowerCase().includes(q));
  if(S.filter=='on')l=l.filter(m=>m.enabled);if(S.filter=='off')l=l.filter(m=>!m.enabled);if(S.filter=='lib')l=l.filter(m=>S.mods.some(x=>x.deps.includes(m.id)));if(S.filter=='upd'||S.tab=='updates')l=l.filter(m=>S.out[m.id]);
  const by={name:(a,b)=>a.name.localeCompare(b.name),version:(a,b)=>a.version.localeCompare(b.version,undefined,{numeric:true}),status:(a,b)=>(b.enabled-a.enabled)||a.name.localeCompare(b.name)};return l.sort(by[S.sort])}
 const missing=()=>{const have=new Set(S.mods.map(m=>m.id)),out=[];S.mods.forEach(m=>m.deps.forEach(d=>{if(!have.has(d)&&!/^BepInEx-BepInExPack/.test(d))out.push([m.name,d])}));return out}
 function modsPage(){const run=S.running.includes(S.game),on=S.mods.filter(m=>m.enabled).length,up=Object.keys(S.out).length,miss=missing();
- const head=`<div class=card>${ic('cube',38)}<div><h2>${esc(S.profile)}</h2><div class=sub>${esc(G().title)} • ${on} of ${S.mods.length} mods enabled</div></div><div class=sp></div>
+ const head=`<div class=card>${ic('mods',32)}<div><h2>${esc(S.profile)}</h2><div class=sub>${esc(G().title)} • ${on} of ${S.mods.length} mods enabled</div></div><div class=sp></div>
   <button class="btn sq" title="${isDef(S.game,S.profile)?'Default modpack for install links':'Make this the default modpack for install links'}" onclick=setDefault()>${ic('star',18)}${isDef(S.game,S.profile)?' Default':''}</button>
   <button class=btn onclick=dupBox()>Duplicate</button><button class=btn onclick=shareBox()>Share</button><button class="btn go" ${run?'disabled':''} onclick=launch()>${run?'Running':'▶ Launch'}</button></div>
   <div id=banner class="${run?'on':''}">The game is running. Close it to change mods.</div>
@@ -47,7 +48,7 @@ function modsPage(){const run=S.running.includes(S.game),on=S.mods.filter(m=>m.e
  if(S.tab=='problems'){$('mid').innerHTML=head+`<div class=rows>${S.probs.map(x=>`<div class=line><span class=warn>${x.count}×</span> ${esc(x.meaning)} ${x.sample?`<span class=chip>${esc(x.sample)}</span>`:''}<div class=dim>${esc(x.action)}</div></div>`).join('')||'<div class=empty>No known problems in the logs</div>'}</div>`;return}
  if(S.tab=='deps'){$('mid').innerHTML=head+`<div class=rows>${miss.map(([m,d])=>`<div class=line>${esc(m)} needs <span class=chip>${esc(d)}</span> <button class="btn sm" onclick="addRef('${esc(d)}')">Install</button></div>`).join('')||'<div class=empty>Every mod has what it needs</div>'}</div>`;return}
  const l=visible();
- $('mid').innerHTML=head+`<div class=bar><button class="btn pri" onclick=addBox()>${ic('dl',14)} Install mod…</button><button class=btn onclick=checkUpdates()>Check updates</button><span class=sp></span><span class=dim>Sort by</span><select onchange="S.sort=this.value;keep(mid)">${[['name','Name'],['version','Version'],['status','Status']].map(([k,t])=>`<option value=${k} ${S.sort==k?'selected':''}>${t}</option>`).join('')}</select></div>
+ $('mid').innerHTML=head+`<div class=bar><button class="btn pri" onclick=addBox()>${ic('downloads',14)} Install mod…</button><button class=btn onclick=checkUpdates()>Check updates</button><span class=sp></span><span class=dim>Sort by</span><select onchange="S.sort=this.value;keep(mid)">${[['name','Name'],['version','Version'],['status','Status']].map(([k,t])=>`<option value=${k} ${S.sort==k?'selected':''}>${t}</option>`).join('')}</select></div>
   <div class=rows><div class=th><span></span><span>Name</span><span style="text-align:right">Version</span><span>Status</span><span></span></div>${l.map(m=>`<div class="row ${m.enabled?'':'off'} ${S.sel==m.id?'sel':''}" onclick="nav(hMods(S.game,S.profile,S.tab,'${m.id}'))">
    ${m.icon?`<img width=44 height=44 loading=lazy src="${icon(m)}">`:'<div class=ph2></div>'}
    <div class=m><b>${esc(m.name)}</b>${S.out[m.id]?`<span class=up>UPDATE ${esc(S.out[m.id])}</span>`:''}<div class=d>${esc(m.desc)}</div><div class=by>by ${esc(m.author)}</div></div><span class=ver>${esc(m.version)}</span>
