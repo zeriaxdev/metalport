@@ -24,6 +24,15 @@ class DashboardHelpers(unittest.TestCase):
         path = self.log('boot\nVERSION: v0.5.4\n' + 'noise\n' * 50000)
         self.assertEqual(dashboard.head_match(path, r'VERSION: (\S+)'), 'v0.5.4')
 
+    def test_parse_ref_accepts_the_links_people_paste_and_nothing_else(self):
+        parse = dashboard.parse_ref
+        self.assertEqual(parse('vibez-UsableValuables-0.2.0'), ('vibez-UsableValuables-0.2.0', None))
+        self.assertEqual(parse('ror2mm://v1/install/thunderstore.io/vibez/UsableValuables/0.2.0/'), ('vibez-UsableValuables-0.2.0', None))
+        self.assertEqual(parse('https://thunderstore.io/c/repo/p/MAreboot/MAPortableRadio/'), ('MAreboot-MAPortableRadio', 'repo'))
+        self.assertEqual(parse('https://thunderstore.io/c/repo/p/vibez/UsableValuables/v/0.2.0/'), ('vibez-UsableValuables-0.2.0', 'repo'))
+        for bad in ('', 'rm -rf /', 'a-b; ls', 'https://evil.example/c/repo/p/A/B/', 'ror2mm://v1/install/evil.io/A/B/1.0.0/', 'ror2mm://v1/install/thunderstore.io/A/B/1.0.0/../x'):
+            self.assertIsNone(parse(bad), bad)
+
     def test_only_log_files_under_known_folders_can_be_read(self):
         self.assertFalse(dashboard.allowed('/etc/passwd'))
         self.assertFalse(dashboard.allowed(self.log('x')))                              # a .log, but outside the allowed folders
