@@ -1,5 +1,5 @@
 """tools/dashboard.py helpers: log problem hints, the log-file allow-list and version detection. No server, no game."""
-import importlib.util, os, tempfile, unittest
+import importlib.util, os, re, tempfile, unittest
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location('dashboard', os.path.join(os.path.dirname(__file__), '..', 'tools', 'dashboard.py'))
@@ -42,3 +42,12 @@ class DashboardHelpers(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class UiFiles(unittest.TestCase):
+    def test_page_files_exist_and_are_the_only_ones_served(self):
+        for name in dashboard.TYPES:
+            self.assertTrue((dashboard.UI / name).is_file(), name)
+        html = (dashboard.UI / 'index.html').read_text()
+        for ref in re.findall(r'(?:href|src)="/ui/([^"]+)"', html):
+            self.assertIn(ref, dashboard.TYPES)
