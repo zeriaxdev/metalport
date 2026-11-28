@@ -16,7 +16,7 @@ class DashboardHelpers(unittest.TestCase):
         found = {hint['meaning']: hint for hint in dashboard.scan(path)}
         native = found['A Windows-only native plugin has no Mac version']
         self.assertEqual((native['count'], native['sample']), (2, 'AudioPluginDissonance'))
-        self.assertIn('A joining player has a different mod list or mod versions', found)
+        self.assertIn('A joining player has a different mod list or versions', found)
         self.assertEqual(dashboard.scan(self.log('all good\n')), [])
         self.assertEqual(dashboard.scan(None), [])
 
